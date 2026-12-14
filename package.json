@@ -14,14 +14,15 @@
     "graph": "nx graph"
   },
   "dependencies": {
-    "@aiao/code-editor": "0.0.28",
-    "@aiao/code-editor-angular": "0.0.28",
-    "@aiao/rxdb": "0.0.28",
-    "@aiao/rxdb-adapter-sqlite-wasm": "0.0.28",
-    "@aiao/rxdb-angular": "0.0.28",
-    "@aiao/rxdb-devtools": "0.0.28",
-    "@aiao/rxdb-plugin-storage": "0.0.28",
-    "@aiao/rxdb-plugin-working-tree": "0.0.28",
+    "@aiao/code-editor": "0.0.29",
+    "@aiao/code-editor-angular": "0.0.29",
+    "@aiao/orbit": "0.0.29",
+    "@aiao/rxdb": "0.0.29",
+    "@aiao/rxdb-adapter-sqlite-wasm": "0.0.29",
+    "@aiao/rxdb-angular": "0.0.29",
+    "@aiao/rxdb-devtools": "0.0.29",
+    "@aiao/rxdb-plugin-storage": "0.0.29",
+    "@aiao/rxdb-plugin-working-tree": "0.0.29",
     "@angular/common": "22.3.3",
     "@angular/compiler": "22.3.3",
     "@angular/core": "22.3.3",
@@ -33,6 +34,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.43.15",
+    "@subframe7536/sqlite-wasm": "1.3.1",
     "@vivari/core": "1.4.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
@@ -60,6 +62,7 @@
     "@angular/cli": "22.3.1",
     "@angular/compiler-cli": "22.3.3",
     "@babel/core": "8.1.7",
+    "@eslint/js": "^10.0.1",
     "@nx/angular": "24.1.1",
     "@nx/eslint": "24.1.1",
     "@nx/eslint-plugin": "24.1.1",
@@ -77,6 +80,7 @@
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "6.1.1",
     "@vitest/coverage-v8": "4.1.11",
+    "angular-eslint": "22.8.0",
     "chalk": "^6.0.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
@@ -110,5 +114,8 @@
   "workspaces": [
     "apps/*"
   ],
-  "packageManager": "pnpm@12.16.1"
+  "packageManager": "pnpm@12.16.1",
+  "nx": {
+    "includedScripts": []
+  }
 }

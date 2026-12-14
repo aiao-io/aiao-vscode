@@ -5,10 +5,7 @@
   "prefix": "app",
   "projectType": "application",
   "sourceRoot": "apps/aiao-vscode/src",
-  "tags": [
-    "product:vscode",
-    "type:app"
-  ],
+  "tags": ["product:vscode", "type:app"],
   "targets": {
     "assets": {
       "executor": "nx:run-commands",
@@ -23,9 +20,7 @@
         "{projectRoot}/vendor/markdown-preview-enhanced.lock.json",
         "{projectRoot}/vendor/monaco-vscode-api-LICENSE.txt"
       ],
-      "outputs": [
-        "{projectRoot}/public/browser-workbench-assets"
-      ],
+      "outputs": ["{projectRoot}/public/browser-workbench-assets"],
       "options": {
         "command": "node scripts/build-assets.mjs",
         "cwd": "apps/aiao-vscode"
@@ -47,9 +42,7 @@
         "{projectRoot}/src/workbench/terminal/vivari-service-worker.ts",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
-      "outputs": [
-        "{projectRoot}/runtime-hosts/dist"
-      ],
+      "outputs": ["{projectRoot}/runtime-hosts/dist"],
       "options": {
         "command": "node scripts/build-runtime-hosts.mjs",
         "cwd": "apps/aiao-vscode"
@@ -58,9 +51,7 @@
     "serve-runtime-hosts": {
       "continuous": true,
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "runtime-hosts"
-      ],
+      "dependsOn": ["runtime-hosts"],
       "options": {
         "command": "node scripts/serve-runtime-hosts.mjs",
         "cwd": "apps/aiao-vscode"
@@ -68,14 +59,8 @@
     },
     "build": {
       "executor": "@angular/build:application",
-      "outputs": [
-        "{options.outputPath}"
-      ],
-      "dependsOn": [
-        "assets",
-        "runtime-hosts",
-        "^build"
-      ],
+      "outputs": ["{options.outputPath}"],
+      "dependsOn": ["assets", "runtime-hosts", "^build"],
       "options": {
         "outputPath": "apps/aiao-vscode/dist",
         "browser": "apps/aiao-vscode/src/main.ts",
@@ -88,20 +73,18 @@
           },
           {
             "glob": "wa-sqlite.wasm",
-            "input": "./packages/rxdb-adapter-sqlite-wasm/node_modules/@subframe7536/sqlite-wasm/dist",
+            "input": "./node_modules/@subframe7536/sqlite-wasm/dist",
             "output": "./sqlite-wasm/",
             "followSymlinks": true
           },
           {
             "glob": "wa-sqlite-async.wasm",
-            "input": "./packages/rxdb-adapter-sqlite-wasm/node_modules/@subframe7536/sqlite-wasm/dist",
+            "input": "./node_modules/@subframe7536/sqlite-wasm/dist",
             "output": "./sqlite-wasm/",
             "followSymlinks": true
           }
         ],
-        "styles": [
-          "apps/aiao-vscode/src/styles.css"
-        ]
+        "styles": ["apps/aiao-vscode/src/styles.css"]
       },
       "configurations": {
         "production": {
@@ -141,11 +124,7 @@
     },
     "serve": {
       "continuous": true,
-      "dependsOn": [
-        "assets",
-        "serve-runtime-hosts",
-        "^build"
-      ],
+      "dependsOn": ["assets", "serve-runtime-hosts", "^build"],
       "executor": "@angular/build:dev-server",
       "configurations": {
         "production": {
@@ -179,10 +158,7 @@
     },
     "typecheck": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "^build",
-        "^typecheck"
-      ],
+      "dependsOn": ["^build", "^typecheck"],
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json && tsc --noEmit -p tsconfig.extension-host.json"
@@ -190,12 +166,8 @@
     },
     "test": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "^build"
-      ],
-      "outputs": [
-        "{workspaceRoot}/coverage/apps/aiao-vscode"
-      ],
+      "dependsOn": ["^build"],
+      "outputs": ["{workspaceRoot}/coverage/apps/aiao-vscode"],
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "vitest run --config vite.config.mts --project=aiao-vscode-ui --project=aiao-vscode-workbench"
@@ -203,10 +175,7 @@
     },
     "test-browser": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "^build",
-        "assets"
-      ],
+      "dependsOn": ["^build", "assets"],
       "outputs": [
         "{workspaceRoot}/coverage/{projectRoot}",
         "{workspaceRoot}/coverage/{projectRoot}-browser",
@@ -219,12 +188,8 @@
     },
     "coverage": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "^build"
-      ],
-      "outputs": [
-        "{workspaceRoot}/coverage/apps/aiao-vscode"
-      ],
+      "dependsOn": ["^build"],
+      "outputs": ["{workspaceRoot}/coverage/apps/aiao-vscode"],
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "vitest run --config vite.config.mts --project=aiao-vscode-ui --project=aiao-vscode-workbench --coverage"
@@ -240,9 +205,7 @@
     "verify-export": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "node scripts/verify-export.mjs"
@@ -251,9 +214,7 @@
     "verify-offline": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "node scripts/verify-offline.mjs"
@@ -310,11 +271,7 @@
     "deploy": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": [
-        "deploy-test",
-        "verify-functions",
-        "verify-pages-routing"
-      ],
+      "dependsOn": ["deploy-test", "verify-functions", "verify-pages-routing"],
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "node deploy/deploy.mjs"
@@ -323,9 +280,7 @@
     "verify-pages-routing": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "node deploy/verify-pages-routing.mjs"
