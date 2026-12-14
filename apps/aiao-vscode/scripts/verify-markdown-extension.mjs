@@ -157,7 +157,10 @@ try {
   await expect.poll(() => preview().evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await settlePreview();
   await preview().evaluate(() => window.scrollTo(0, 0));
-  await expect.poll(() => root.locator('[data-editor-path="README.md"] .line-numbers').first().textContent()).toBe('1');
+  // Monaco 复用行号节点，DOM 顺序不等于行序（Linux CI 上首个节点是第 3 行而视口在顶部）：取已渲染行号的最小值
+  const topLine = async () =>
+    Math.min(...(await root.locator('[data-editor-path="README.md"] .line-numbers').allTextContents()).map(Number));
+  await expect.poll(topLine).toBe(1);
   await expect(source('README.md')).toBeFocused();
   await page.waitForTimeout(550);
   check('monaco-bidirectional-scroll-keeps-focus');
