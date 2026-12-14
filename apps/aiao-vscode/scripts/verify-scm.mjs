@@ -49,13 +49,16 @@ page.on('response', response => {
   if (!response.url().endsWith('/git-worker.js')) return;
   const status = response.status();
   assetRequests.push(
-    fetch(response.url())
-      .then(fetched => fetched.arrayBuffer())
-      .then(bytes => ({
+    fetch(response.url()).then(async fetched => {
+      if (!fetched.ok) throw new Error(`重新获取 ${response.url()} 失败：HTTP ${fetched.status}`);
+      return {
         url: response.url(),
         status,
-        sha256: createHash('sha256').update(new Uint8Array(bytes)).digest('hex')
-      }))
+        sha256: createHash('sha256')
+          .update(new Uint8Array(await fetched.arrayBuffer()))
+          .digest('hex')
+      };
+    })
   );
 });
 
@@ -498,7 +501,14 @@ try {
 } finally {
   report.errors = errors;
   report.unexpectedDialogs = unexpectedDialogs;
-  report.gitWorkerAssets = await Promise.all(assetRequests);
+  // allSettled：重取失败只记进报告，不在 finally 里抛错盖住原始失败，报告照样写出
+  report.gitWorkerAssets = (await Promise.allSettled(assetRequests)).map(result =>
+    result.status === 'fulfilled' ? result.value : { error: String(result.reason) }
+  );
+  if (report.status === 'passed' && report.gitWorkerAssets.some(asset => 'error' in asset)) {
+    report.status = 'failed';
+    process.exitCode = 1;
+  }
   await page.screenshot({ path: screenshot, fullPage: true }).catch(() => undefined);
   report.screenshot = screenshot;
   await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);

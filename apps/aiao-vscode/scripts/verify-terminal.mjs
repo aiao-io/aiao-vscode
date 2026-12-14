@@ -59,6 +59,7 @@ const runtime = argument('runtime');
 const templates = (argument('templates') ?? 'vanilla,react,vue,angular').split(',');
 const production = process.argv.includes('--production') ? await serveProduction() : undefined;
 const options = verifyOptions();
+await mkdir(options.reportDirectory, { recursive: true });
 const baseURL = new URL(production?.url ?? options.url);
 if (runtime) baseURL.searchParams.set('runtime', runtime);
 const url = baseURL.href;
@@ -70,7 +71,7 @@ const runtimeHost =
 const reportPath =
   argument('out') ?
     resolve(import.meta.dirname, '..', argument('out'))
-  : join(options.reportDirectory, 'browser-workbench-terminal.json');
+  : join(options.reportDirectory, `browser-workbench-terminal${runtime ? `-${runtime}` : ''}.json`);
 const report = {
   format: 'aiao.workbench.terminal',
   version: 1,
@@ -182,7 +183,7 @@ async function attempt(name, action) {
     };
     report.failures.push(failure);
     console.log(`Failed: ${name}`);
-    await page.screenshot({ path: `/tmp/aiao-terminal-${name}.png` });
+    await page.screenshot({ path: join(options.reportDirectory, `browser-workbench-terminal-${name}.png`) });
     failure.recovery = await recoverShell();
   }
 }
@@ -257,7 +258,7 @@ try {
       "pnpm add is-odd@3.0.1 --ignore-scripts && node -e \"console.log('AIAO_PNPM_INSTALLED_'+require('is-odd')(3))\""
     );
     await expect(screen).toContainText('AIAO_PNPM_INSTALLED_true', { timeout: 120000 });
-    await page.screenshot({ path: '/tmp/aiao-terminal-installation.png' });
+    await page.screenshot({ path: join(options.reportDirectory, 'browser-workbench-terminal-installation.png') });
   });
 
   await attempt('server-preview-and-control-c', async () => {
@@ -269,7 +270,7 @@ try {
     await expect(preview.getByRole('heading', { name: 'AIAO_SERVER_OK', exact: true })).toBeVisible({
       timeout: 60000
     });
-    await page.screenshot({ path: '/tmp/aiao-terminal-verification.png' });
+    await page.screenshot({ path: join(options.reportDirectory, 'browser-workbench-terminal-verification.png') });
     await input.press('Control+c');
     // 中断后会重绘提示符，重绘期间输入会被行编辑器打乱光标；等新提示符出现再输入
     await expect.poll(async () => interruptedPrompt.test(await screen.innerText())).toBe(true);
@@ -391,7 +392,9 @@ try {
 } catch (cause) {
   report.failure = cause instanceof Error ? cause.message : String(cause);
   report.terminal = await screen.innerText().catch(() => terminal.locator('[data-terminal-status]').textContent());
-  await page.screenshot({ path: '/tmp/aiao-terminal-verification.png' }).catch(() => undefined);
+  await page
+    .screenshot({ path: join(options.reportDirectory, 'browser-workbench-terminal-verification.png') })
+    .catch(() => undefined);
   process.exitCode = 1;
 } finally {
   await mkdir(resolve(reportPath, '..'), { recursive: true });

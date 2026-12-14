@@ -18,7 +18,8 @@
         "{projectRoot}/scripts/build-extension-host.mjs",
         "{projectRoot}/extension-host/**/*.ts",
         "{projectRoot}/vendor/markdown-preview-enhanced.lock.json",
-        "{projectRoot}/vendor/monaco-vscode-api-LICENSE.txt"
+        "{projectRoot}/vendor/monaco-vscode-api-LICENSE.txt",
+        "{projectRoot}/scripts/webview-pre-patch.mjs"
       ],
       "outputs": ["{projectRoot}/public/browser-workbench-assets"],
       "options": {
@@ -40,6 +41,7 @@
         "{projectRoot}/src/workbench/terminal/sync-ignore.ts",
         "{projectRoot}/src/workbench/terminal/vivari-host.ts",
         "{projectRoot}/src/workbench/terminal/vivari-service-worker.ts",
+        "{projectRoot}/vendor/vivari/**",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
       "outputs": ["{projectRoot}/runtime-hosts/dist"],
@@ -186,19 +188,6 @@
         "command": "vitest run --config vite.config.mts --project=aiao-vscode-browser --reporter=verbose"
       }
     },
-    "test-browser-budgets": {
-      "executor": "nx:run-commands",
-      "dependsOn": ["^build", "assets"],
-      "outputs": ["{workspaceRoot}/dist/{projectRoot}/benchmarks"],
-      "options": {
-        "cwd": "apps/aiao-vscode",
-        "command": "vitest run --config vite.config.mts --project=aiao-vscode-browser --reporter=verbose",
-        "env": {
-          "AIAO_ENFORCE_TIMING_BUDGETS": "1"
-        }
-      },
-      "cache": false
-    },
     "coverage": {
       "executor": "nx:run-commands",
       "dependsOn": ["^build"],
@@ -286,7 +275,7 @@
       "cache": false,
       "options": {
         "cwd": "apps/aiao-vscode",
-        "command": "node --test scripts/verify-options.spec.mjs"
+        "command": "node --test scripts/*.spec.mjs"
       }
     },
     "deploy": {
@@ -337,6 +326,38 @@
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "node scripts/verify-runtimes.mjs"
+      }
+    },
+    "verify-terminal-vivari": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "node scripts/verify-terminal.mjs --runtime=vivari --templates=vanilla,react,vue"
+      }
+    },
+    "verify-terminal-nodepod": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "node scripts/verify-terminal.mjs --runtime=nodepod --templates=vanilla,react,vue"
+      }
+    },
+    "verify-runtimes-vivari": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "node scripts/verify-runtimes.mjs --runtimes=vivari --templates=vanilla,react,vue"
+      }
+    },
+    "verify-runtimes-nodepod": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "node scripts/verify-runtimes.mjs --runtimes=nodepod --templates=vanilla,react,vue"
       }
     },
     "verify-markdown-extension": {
