@@ -43,6 +43,8 @@ yarn-error.log
 
 # Binary WASM files (downloaded at build time)
 *.wasm
+# vivari 的 vendor 打包件按版本入库（apps/aiao-vscode/README.md「运行时宿主」）
+!apps/aiao-vscode/vendor/vivari/*/sqlite/sqlite3.wasm
 
 # IDEs and editors
 /.idea

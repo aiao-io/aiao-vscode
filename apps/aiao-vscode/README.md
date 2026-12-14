@@ -37,8 +37,8 @@ pnpm nx e2e aiao-vscode-e2e        # Playwright e2e：四模板编辑 / 运行 /
 `test-browser` 生成的 US-404 Git 报告位于 `dist/apps/aiao-vscode/benchmarks/browser-workbench-git-us404.json`，不会覆盖仓库中保留的验收快照。
 
 开发服务器与生产构建都需要 `assets` 目标先生成自托管资源（`public/browser-workbench-assets/`），Nx 已配置依赖。
-两者还依赖 `runtime-hosts` 目标构建[运行时宿主](#运行时宿主)；首次构建会从 vivari.run 下载并校验包管理器打包件（约 9 MB），
-下载失败或校验不符时构建明确失败。
+两者还依赖 `runtime-hosts` 目标构建[运行时宿主](#运行时宿主)；包管理器打包件（约 9.8 MB）按版本入库在 `vendor/vivari/<版本>/`，
+构建不联网，哈希或大小不符时明确失败。
 
 ## 目录结构
 
@@ -186,8 +186,11 @@ WebContainer 以外的运行时（[vivari](https://github.com/maitrungduc1410/vi
   - vivari：打包内核宿主页与预览容器页，把 `@vivari/core` 的 Worker 资源放到源根 `/assets/`、Service Worker 放到 `/sw.js`
     （去掉它放行 `/@fs/` 的一条规则：Angular 开发服务器的 Vite 客户端靠 `/@fs/` 导入 `env.mjs`，被放行成 404 就整体加载失败，
     保存后预览不刷新；规则写法变了构建会报错，见 `src/workbench/terminal/vivari-service-worker.ts`），
-    并下载 `/vendor/{npm,pnpm,yarn,corepack}-pack.bin`（按 SHA-256 钉死在 `scripts/build-runtime-hosts.mjs`，与 `@vivari/core` 版本绑定，
-    升级时要重新核对；下载缓存在 `node_modules/.cache/runtime-hosts/`）；
+    并放入 `/vendor/{npm,pnpm,yarn,corepack}-pack.bin` 与 `/vendor/sqlite/sqlite3.wasm`（与 `@vivari/core` 版本绑定，按 SHA-256 钉死在
+    `scripts/build-runtime-hosts.mjs`，文件入库在 `vendor/vivari/<版本>/`）。vivari.run 只提供不带版本号的地址（`/studio/vendor/<文件名>`），
+    上游一更新内容就变，所以不在构建时下载。升级 `@vivari/core` 时：从 `https://vivari.run/studio/vendor/<文件名>` 取新版本的打包件，
+    放进 `vendor/vivari/<新版本>/`，改 `VIVARI_VERSION` 与各文件的 `bytes` / `sha256`，删掉旧版本目录，再跑 `verify-terminal --runtime=vivari`
+    与 `verify-runtimes --runtimes=vivari` 确认；
   - Nodepod：打包宿主页，复制预览 Service Worker `/__sw__.js` 与进程 Worker `/__worker__.js`。它的 `sideEffects` 声明只列了源码路径，
     打包时要忽略这份声明，否则浏览器宿主的注册会被摇掉。
 - **服务** `pnpm nx run aiao-vscode:serve-runtime-hosts`（`serve` 已依赖）：按部署配置给每个本地宿主源起一个端口，带 COOP / COEP、
@@ -226,7 +229,7 @@ Dockview 的 MIT 声明与 Codicons 的图标 / 字体 CC BY 4.0、代码 MIT �
 所有任务通过 Nx 执行：
 
 ```sh
-pnpm nx test aiao-vscode --coverage
+pnpm nx run aiao-vscode:coverage   # 单测带覆盖率，行 / 分支 / 函数 / 语句低于 80% 即失败
 pnpm nx run aiao-vscode:verify-export
 pnpm nx run aiao-vscode:verify-offline
 pnpm nx serve aiao-vscode      # verify-* 需要一个运行中的应用
@@ -237,6 +240,9 @@ pnpm nx run aiao-vscode:verify-docking --url=http://127.0.0.1:4320/
 pnpm nx run aiao-vscode:verify-terminal --url=http://localhost:4320/
 pnpm nx run aiao-vscode:verify-runtimes --url=http://localhost:4320/
 ```
+
+地址与报告目录也可以用环境变量 `AIAO_VSCODE_VERIFY_URL`、`AIAO_VSCODE_REPORT_DIR` 给（见 `scripts/verify-options.mjs`）；
+`CI=true` 时必须给报告目录，免得报告悄悄写回已签入的 `benchmarks/`。
 
 `verify-export` 检查四类模板的仓外冻结锁安装、生产构建与 Chromium 交互；`verify-offline`
 检查正式构建首次访问的请求、安装后缓存和四种模板的断网重开；`verify-commands` 检查键盘和标签生命周期；`verify-scm` 检查

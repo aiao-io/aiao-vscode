@@ -14,3 +14,4 @@
 *.ttf binary
 *.eot binary
 *.wasm binary
+*.bin binary
