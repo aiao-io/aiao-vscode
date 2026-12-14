@@ -1,16 +1,17 @@
 name: CI
 
 # 覆盖面（能在 CI 跑的都在这里）：
-#   main：format / lint / typecheck / test（node + happy-dom 两档 vitest）/ build，
-#         以及部署链路的离线校验：deploy-test、verify-functions、verify-pages-routing（wrangler pages dev 起本地 Pages）。
+#   main：format / lint / typecheck / coverage（vitest 的 jsdom 与 node 两档单测，带覆盖率，即 test 目标的超集）/ build，
+#         部署链路的离线校验 deploy-test、verify-functions、verify-pages-routing（wrangler pages dev 起本地 Pages），
+#         以及 verify-* 公共参数的单测 scripts-test。
 #   browser：test-browser（真实 Chromium 的基准用例）与 aiao-vscode-e2e（Playwright，系统 Google Chrome）。
+#   verify：verify-* 采证脚本（headless Chromium）。按脚本的设计连 `nx serve aiao-vscode`（4320），
+#           报告经 AIAO_VSCODE_REPORT_DIR 写到临时目录作为 artifact 上传，不改动已签入的 benchmarks/。
 #
-# 刻意不在 CI 跑的目标与原因：
-#   - aiao-vscode:verify-*（commands / docking / export / github-* / markdown-extension / offline / runtimes /
-#     save-preview / scm / terminal）：采证脚本，会重写 apps/aiao-vscode/benchmarks/ 下已签入的证据 JSON；
-#     verify-github-oauth 还要真实 GitHub OAuth 应用与账号，verify-export 会对导出的模板再跑一遍 npm 安装与构建。
-#     它们在本地按需手动跑，结果随 PR 签入。
-#   - aiao-vscode:deploy：真实发布到 Cloudflare Pages，需要 CLOUDFLARE_API_TOKEN，只在发布时手动执行。
+# 只因缺凭据而不在 CI 跑的目标：
+#   - aiao-vscode:verify-github-auth：需要真实账号的 GITHUB_PAT。
+#   - aiao-vscode:verify-github-oauth：需要真实 GitHub OAuth 应用与登录账号。
+#   - aiao-vscode:deploy：真实发布到 Cloudflare Pages，需要 CLOUDFLARE_API_TOKEN。
 
 on:
   push:
@@ -33,23 +34,29 @@ concurrency:
 
 jobs:
   main:
-    name: lint / typecheck / test / build
+    name: lint / typecheck / coverage / build
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: ./.github/actions/setup-workspace
         with:
           save-metadata-cache: 'true'
       # --all：PR 检出没有本地 main 分支，不带 --all 时 nx 会去 diff main 并直接报错
       - name: Format
         run: pnpm nx format:check --all
-      - name: Lint, typecheck, test and build
-        run: pnpm nx run-many -t lint typecheck test build --parallel=3 --output-style=static
-      - name: Deploy checks (offline)
-        run: pnpm nx run-many -p aiao-vscode -t deploy-test verify-functions verify-pages-routing --parallel=1 --output-style=static
+      - name: Lint, typecheck, coverage and build
+        run: pnpm nx run-many -t lint typecheck coverage build --parallel=3 --output-style=static
+      - name: Deploy checks (offline) and script tests
+        run: pnpm nx run-many -p aiao-vscode -t deploy-test verify-functions verify-pages-routing scripts-test --parallel=1 --output-style=static
+      - name: Upload coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage
+          path: coverage/apps/aiao-vscode/
+          retention-days: 7
+          if-no-files-found: error
 
   browser:
     name: test-browser / e2e
@@ -74,4 +81,48 @@ jobs:
           name: playwright-report
           path: apps/aiao-vscode-e2e/test-output/playwright/
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+  verify:
+    name: verify-* evidence scripts
+    needs: main
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      AIAO_VSCODE_VERIFY_URL: http://localhost:4320/
+      AIAO_VSCODE_REPORT_DIR: ${{ github.workspace }}/verify-reports
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-workspace
+        with:
+          free-disk: 'true'
+      - uses: ./.github/actions/playwright-chromium
+      # serve 依赖 assets 与运行时宿主服务（vivari / nodepod 的独立源），三者都是常驻进程
+      - name: Start dev server
+        run: |
+          nohup pnpm nx serve aiao-vscode --output-style=stream > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            if curl -sf "$AIAO_VSCODE_VERIFY_URL" > /dev/null; then exit 0; fi
+            sleep 5
+          done
+          cat "$RUNNER_TEMP/serve.log"
+          exit 1
+      - name: Verify (dev server)
+        run: >-
+          pnpm nx run-many -p aiao-vscode --parallel=1 --output-style=static
+          -t verify-commands verify-docking verify-markdown-extension verify-save-preview verify-scm verify-terminal
+          verify-runtimes
+      # 这两个不连开发服务：offline 自己托管生产构建验 Service Worker，export 在临时目录对导出模板冷安装并构建
+      - name: Verify (production build, exported templates)
+        run: pnpm nx run-many -p aiao-vscode -t verify-offline verify-export --parallel=1 --output-style=static
+      - name: Collect dev server log
+        if: ${{ !cancelled() }}
+        run: mkdir -p "$AIAO_VSCODE_REPORT_DIR" && cp "$RUNNER_TEMP/serve.log" "$AIAO_VSCODE_REPORT_DIR/serve.log"
+      - name: Upload verify reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verify-reports
+          path: verify-reports/
+          retention-days: 7
+          if-no-files-found: error
