@@ -1,0 +1,66 @@
+# Dependabot 配置
+#
+# 所有第三方 action 都钉在 commit SHA 上（见 .github/actions/setup-workspace/action.yml），
+# SHA 不会像 tag 那样自己前进，上游的安全修复只能靠 Dependabot 升级：它认得
+# `uses: owner/repo@<sha> # vX` 这种写法，会把 SHA 和尾注一起改。
+#
+# 没有配 labels：本仓库没有 dependencies / github-actions 标签，Dependabot 遇到不存在的标签会在 PR 上报错。
+# 本仓库没有容器镜像，不需要 docker / docker-compose 条目。
+
+version: 2
+
+updates:
+  # 必须逐个列出 composite action 的目录：`directory: "/"` 只覆盖 .github/workflows/，
+  # 不会去看 .github/actions/*/action.yml，而 checkout / cache / setup-node 正藏在那里。
+  # 新增 composite action 时必须在这里补一行。configure-apt 只有 shell 步骤，不引用 action。
+  - package-ecosystem: github-actions
+    directories:
+      - '/'
+      - '/.github/actions/setup-workspace'
+      - '/.github/actions/playwright-chromium'
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'chore(deps)'
+
+  # 根 package.json 与 apps/* 的清单。Dependabot 只改 package.json 与锁文件，不改 pnpm-workspace.yaml：
+  # 被那里的 overrides 钉住精确版本的直接依赖升级不会生效，所以 overrides 不钉任何直接依赖；
+  # 唯一的例外 typescript 在下面 ignore。
+  - package-ecosystem: npm
+    directory: '/'
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+    open-pull-requests-limit: 5
+    ignore:
+      # typescript 由 overrides 统一成 6.0.3，并带 patchedDependencies 补丁（patches/typescript@6.0.3.patch）；
+      # 升级必须同时重做补丁并改 override，手工进行。
+      - dependency-name: typescript
+      # @vivari/core 带补丁（patches/@vivari__core@1.4.0.patch），且 runtime-hosts 的 vendor 打包件按它的版本入库
+      # （apps/aiao-vscode/vendor/vivari/<版本>/），升级见 apps/aiao-vscode/README.md 的说明，手工进行。
+      - dependency-name: '@vivari/core'
+    groups:
+      # @aiao/* 由 aiao-io/rxdb 同批发版，彼此是精确版本的 peer，必须一起升。
+      aiao:
+        patterns: ['@aiao/*']
+      # Angular 各包版本必须对齐：package.json 里都是精确版本，靠这个分组一起升。
+      angular:
+        patterns: ['@angular/*', '@angular-devkit/*', '@schematics/angular', 'angular-eslint', '@analogjs/*']
+      # monaco-vscode-api 各包必须同版本。
+      monaco-vscode:
+        patterns: ['@codingame/*', 'monaco-editor', 'vscode']
+      # nx 与它的插件必须严格同版本；构建 / 测试工具链一起看。
+      toolchain:
+        patterns: ['nx', '@nx/*', 'vite', 'vitest', '@vitest/*', '@playwright/*', 'playwright']
+      # 其余按 minor / patch 合成一个，major 单独开 PR（大概率要改代码）。
+      minor-and-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+    commit-message:
+      prefix: 'chore(deps)'

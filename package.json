@@ -9,8 +9,8 @@
     "test": "nx run-many -t test",
     "typecheck": "nx run-many -t typecheck",
     "e2e": "nx run-many -t e2e",
-    "format": "nx format:write",
-    "format:check": "nx format:check",
+    "format": "nx format:write --all",
+    "format:check": "nx format:check --all",
     "graph": "nx graph"
   },
   "dependencies": {
@@ -21,13 +21,13 @@
     "@aiao/rxdb-adapter-sqlite-wasm": "0.0.29",
     "@aiao/rxdb-angular": "0.0.29",
     "@aiao/rxdb-devtools": "0.0.29",
-    "@aiao/rxdb-plugin-storage": "0.0.29",
-    "@aiao/rxdb-plugin-working-tree": "0.0.29",
+    "@aiao/rxdb-plugin-graph": "0.0.29",
+    "@aiao/utils": "0.0.29",
     "@angular/common": "22.3.3",
     "@angular/compiler": "22.3.3",
     "@angular/core": "22.3.3",
+    "@angular/forms": "22.3.3",
     "@angular/platform-browser": "22.3.3",
-    "@angular/platform-server": "22.3.3",
     "@angular/service-worker": "22.3.3",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
@@ -38,37 +38,28 @@
     "@vivari/core": "1.4.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
-    "ai": "7.1.5",
-    "codemirror": "^6.0.2",
     "comlink": "^4.4.2",
     "fflate": "0.8.3",
-    "glob": "^14.0.9",
-    "marked": "16.4.2",
-    "ms": "^2.1.3",
+    "ngxtension": "7.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rxjs": "^7.8.2",
-    "vue": "^3.5.44",
-    "zod": "4.6.7",
+    "vue": "3.5.47",
     "zone.js": "0.16.4"
   },
   "devDependencies": {
-    "@analogjs/vite-plugin-angular": "^3.1.0",
-    "@analogjs/vitest-angular": "^3.1.0",
     "@angular-devkit/architect": "0.2203.1",
     "@angular-devkit/core": "22.3.1",
     "@angular-devkit/schematics": "22.3.1",
     "@angular/build": "22.3.1",
     "@angular/cli": "22.3.1",
     "@angular/compiler-cli": "22.3.3",
-    "@babel/core": "8.1.7",
     "@eslint/js": "^10.0.1",
     "@nx/angular": "24.1.1",
     "@nx/eslint": "24.1.1",
     "@nx/eslint-plugin": "24.1.1",
     "@nx/js": "24.1.1",
     "@nx/playwright": "24.1.1",
-    "@nx/react": "24.1.1",
     "@nx/vite": "24.1.1",
     "@nx/vitest": "24.1.1",
     "@nx/web": "24.1.1",
@@ -78,10 +69,8 @@
     "@swc/core": "1.16.30",
     "@swc/helpers": "0.5.24",
     "@types/node": "^26.6.12",
-    "@vitejs/plugin-vue": "6.1.1",
     "@vitest/coverage-v8": "4.1.11",
     "angular-eslint": "22.8.0",
-    "chalk": "^6.0.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "happy-dom": "21.0.4",
@@ -89,7 +78,6 @@
     "jsonc-eslint-parser": "^3.3.2",
     "ng-packagr": "22.3.0",
     "nx": "24.1.1",
-    "ora": "^10.0.0",
     "playwright": "^1.66.0",
     "postcss": "^8.5.35",
     "prettier": "^3.10.2",
@@ -98,7 +86,6 @@
     "prettier-plugin-sort-json": "^4.3.0",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "sass": "^1.109.0",
-    "semver": "^7.8.6",
     "tailwindcss": "^4.3.5",
     "tslib": "^2.9.1",
     "typescript": "~6.0.3",
@@ -116,6 +103,21 @@
   ],
   "packageManager": "pnpm@12.16.1",
   "nx": {
-    "includedScripts": []
+    "includedScripts": [],
+    "targets": {
+      "lint": {
+        "executor": "nx:run-commands",
+        "options": {
+          "command": "eslint scripts --max-warnings=0"
+        }
+      },
+      "scripts-test": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node --test scripts/*.spec.mjs"
+        }
+      }
+    }
   }
 }

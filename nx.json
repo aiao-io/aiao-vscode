@@ -14,22 +14,6 @@
     "@nx/angular:library": {
       "linter": "eslint",
       "unitTestRunner": "vitest-angular"
-    },
-    "@nx/react": {
-      "application": {
-        "babel": true,
-        "style": "scss",
-        "linter": "eslint",
-        "bundler": "vite"
-      },
-      "component": {
-        "style": "scss"
-      },
-      "library": {
-        "style": "scss",
-        "linter": "eslint",
-        "unitTestRunner": "vitest"
-      }
     }
   },
   "migrate": {
@@ -48,20 +32,6 @@
     "sharedGlobals": []
   },
   "plugins": [
-    {
-      "options": {
-        "build": {
-          "buildDepsName": "build-deps",
-          "configName": "tsconfig.lib.json",
-          "targetName": "build",
-          "watchDepsName": "watch-deps"
-        },
-        "typecheck": {
-          "targetName": "typecheck"
-        }
-      },
-      "plugin": "@nx/js/typescript"
-    },
     {
       "options": {
         "buildDepsTargetName": "build-deps",
@@ -121,33 +91,7 @@
       "inputs": ["default", "^production"],
       "outputs": ["{workspaceRoot}/coverage/{projectRoot}", "{workspaceRoot}/coverage/{projectRoot}-browser"]
     },
-    "@nx/angular:ng-packagr-lite": {
-      "cache": true,
-      "dependsOn": ["^build"],
-      "inputs": ["production", "^production"]
-    },
-    "@nx/angular:unit-test": {
-      "cache": true,
-      "inputs": ["default", "^production"]
-    },
     "@angular/build:application": {
-      "cache": true,
-      "dependsOn": ["^build"],
-      "inputs": ["production", "^production"]
-    },
-    "@angular/build:unit-test": {
-      "cache": true,
-      "inputs": ["default", "^production"]
-    },
-    "@nx/angular:package": {
-      "cache": true,
-      "dependsOn": ["^build"],
-      "inputs": ["production", "^production"]
-    },
-    "@nx/vite:preview": {
-      "cache": true
-    },
-    "@nx/js:tsc": {
       "cache": true,
       "dependsOn": ["^build"],
       "inputs": ["production", "^production"]
