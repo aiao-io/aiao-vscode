@@ -1,11 +1,11 @@
 import { build } from 'esbuild';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, resolve, sep } from 'node:path';
+import { dirname, extname, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { expect, it } from 'vitest';
 import type { WorkbenchRemoteBatch } from '../workbench/remote-worktree.js';
-import { checkTimingBudget } from './timing-budget.js';
+import { nearestRankPercentile } from './percentile.js';
 
 type RemoteProbe = {
   mergeText(value: string): Promise<string | Uint8Array | undefined>;
@@ -104,17 +104,24 @@ it('Chromium 验证 OPFS 回显、冲突重放、GitHub 路由隔离与本地合
         }, batch);
       const send = (content: string, cursor: string) =>
         pushBatch({ cursor, files: { 'src/main.ts': content }, removedPaths: [] });
-      const samples: number[] = [];
-      for (let index = 0; index < 30; index += 1) {
+      // US-413 本机档预算 P95 ≤ 300ms。30 个样本的 P95 就是第二大的值，一两次 GC / 调度尖峰就能把它推过 300ms
+      // （CI 上同一套件测得过 155ms 与 306.71ms）。先预热 WARMUP 次不计入，再连续采 SAMPLES 次按最近秩法取 P95，
+      // 统计量不再被单个尖峰左右；预算在所有环境照常判定。
+      const WARMUP = 5;
+      const SAMPLES = 100;
+      const measure = async (index: number) => {
         const next = `remote change ${index}`;
         const result = await send(next, `change-${index}`);
         expect(result.editor).toBe(next);
         if (result.elapsed === null || !Number.isFinite(result.elapsed) || result.elapsed < 0)
           throw new Error(`未捕获第 ${index + 1} 次匹配的编辑器更新`);
-        samples.push(result.elapsed);
-      }
-      const p95 = samples.toSorted((a, b) => a - b)[28];
-      // US-413 本机档验收预算（P95 ≤ 300ms，参考机器上测得 165–270ms）；共享 runner 上只记录不判定，见 checkTimingBudget
+        return result.elapsed;
+      };
+      const warmup: number[] = [];
+      for (let index = 0; index < WARMUP; index += 1) warmup.push(await measure(index));
+      const samples: number[] = [];
+      for (let index = WARMUP; index < WARMUP + SAMPLES; index += 1) samples.push(await measure(index));
+      const p95 = nearestRankPercentile(samples, 95);
       const thresholdMs = 300;
 
       const addedPath = 'src/incremental.ts';
@@ -223,7 +230,9 @@ it('Chromium 验证 OPFS 回显、冲突重放、GitHub 路由隔离与本地合
       expect(await editor.innerText()).toBe('draft that a terminal write must preserve');
       expect(await conflicts.count()).toBe(0);
       expect(errors).toEqual([]);
-      const budget = checkTimingBudget('US-413 本机档回显 P95', p95, thresholdMs);
+      console.info(
+        `[timing] US-413 本机档回显：预热 ${WARMUP} 次，${SAMPLES} 个样本 P95 ${p95.toFixed(2)} ms，预算 ${thresholdMs} ms`
+      );
       const measurements = process.env['AIAO_REMOTE_WORKTREE_MEASUREMENTS'];
       if (measurements) {
         const result = {
@@ -232,15 +241,16 @@ it('Chromium 验证 OPFS 回显、冲突重放、GitHub 路由隔离与本地合
           fixture: 'MessagePort → OPFS Git → CodeMirror',
           githubRoute: { projectId: virtualProjectId, requests: [...new Set(githubRequests)], overlayExcluded: true },
           externalMerge: { cleanEditorRefreshed: true, draftPreserved: true, savedTextUpdated: true, noConflict: true },
+          warmupMs: warmup,
           samplesMs: samples,
+          percentileMethod: 'nearest-rank',
           p95Ms: p95,
-          thresholdMs,
-          budgetEnforced: budget.enforced,
-          withinBudget: budget.withinBudget
+          thresholdMs
         };
+        await mkdir(dirname(measurements), { recursive: true });
         await writeFile(measurements, JSON.stringify(result, null, 2) + '\n');
       }
-      if (budget.enforced) expect(p95).toBeLessThanOrEqual(thresholdMs);
+      expect(p95).toBeLessThanOrEqual(thresholdMs);
     } finally {
       await browser.close();
     }

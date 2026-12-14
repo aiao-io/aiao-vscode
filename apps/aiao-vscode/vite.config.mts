@@ -21,7 +21,9 @@ export default defineConfig({
       reportsDirectory: '../../coverage/apps/aiao-vscode',
       reporter: ['text', 'json', 'json-summary', 'lcov'],
       include: ['src/app/**/*.ts', 'src/workbench/**/*.ts'],
-      exclude: ['src/**/*.spec.ts', 'src/workbench/tmp/**']
+      exclude: ['src/**/*.spec.ts', 'src/workbench/tmp/**'],
+      // TDD 门槛：任何一项低于 80% 即失败（拆分时为行 89.58 / 分支 81.89 / 函数 89.14 / 语句 92.75）
+      thresholds: { lines: 80, branches: 80, functions: 80, statements: 80 }
     },
     projects: [
       {

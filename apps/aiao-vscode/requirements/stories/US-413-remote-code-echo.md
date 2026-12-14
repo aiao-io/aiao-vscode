@@ -55,6 +55,8 @@ v1 只接收远程变更；本地冲突裁决不向远程写文件。
 
 2026-12-05 的真实 TLS 网关回环验证了两项修复：宿主页在完整组装后确认游标，票据续发不重建仍有效的连接。隔离候选和移植后的实际工作树各收齐 30 个网关发出至 CodeMirror 正文变化的关联样本，P95 分别为 **882.55 ms** 和 **899.73 ms**，均未达 500 ms。续票后实际工作树仍复用原连接，文件往返定向回归通过。合批 Web Git 读取后，实际产物同一取样方式得 P95 **522.52 ms**（30 次），仍未过线。以上均为本机回环，不是真实双机局域网。[贯通、续票与计时证据](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/evidence/2026-12-05/aiao-code-lan-editor-phase-trace.json) · [实机命令](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/plans/lan-acceptance-kit.md#单独取证us-413-编辑器局域网延迟)。
 
+2026-12-14 自动化门禁（`aiao-vscode:test-browser`，CI 每次都判定）改为预热 5 次不计、连续 100 个样本按最近秩法取 P95，阈值仍是 300 ms。原口径 30 个样本的 P95 就是第二大的值，CI 上同一套件分别测得 155 ms 与 306.71 ms，统计量被单次调度尖峰决定；改后本机两次为 111.84 ms 与 112.50 ms。验收报告的 30 样本口径不变。
+
 ## 实现文件
 
 - `apps/aiao-vscode/src/workbench/session.ts` — `applyExternalFiles` 增加冲突模式参数（`merge`/`adjudicate`）与注入语义；`path_collision` 错误文案参数化来源方名称（现硬编码「终端文件」）。
