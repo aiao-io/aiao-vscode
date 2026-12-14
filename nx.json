@@ -121,15 +121,6 @@
       "inputs": ["default", "^production"],
       "outputs": ["{workspaceRoot}/coverage/{projectRoot}", "{workspaceRoot}/coverage/{projectRoot}-browser"]
     },
-    "e2e-remote": {
-      "inputs": ["default", "^production"]
-    },
-    "audit-secrets": {
-      "inputs": ["default", "^production"]
-    },
-    "coverage-acceptance": {
-      "dependsOn": ["^build"]
-    },
     "@nx/angular:ng-packagr-lite": {
       "cache": true,
       "dependsOn": ["^build"],

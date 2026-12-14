@@ -10,16 +10,19 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { RUNTIME_HOSTS } from '../src/runtime-hosts/hosts.ts';
 import { deployedRuntimeHost, runtimeHostHeaders } from '../src/workbench/terminal/runtime-host-pages.ts';
 
 const deployRoot = import.meta.dirname;
 const site = resolve(deployRoot, '../dist/browser');
 const hostSite = resolve(deployRoot, '../runtime-hosts/dist/vivari');
-const wrangler = 'wrangler@4.158.0';
+// 用锁文件里的 wrangler（根 devDependencies，与 deploy 同一版本）。不走 `pnpm exec`：pages dev 要在空的状态目录里起
+// （避开 deploy/wrangler.toml），那里不在工作区内，pnpm exec 找不到命令；`pnpm --dir` 又会把 cwd 改回工作区。
+const wranglerBin = join(dirname(createRequire(import.meta.url).resolve('wrangler/package.json')), 'bin/wrangler.js');
 
 const walk = async directory =>
   (
@@ -74,13 +77,17 @@ async function pagesDev(directory, readyPath) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const state = await mkdtemp(join(tmpdir(), 'aiao-vscode-pages-'));
-  const args = ['dlx', wrangler, 'pages', 'dev', ...(directory ? [directory] : [])];
-  const server = spawn('pnpm', [...args, '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state], {
-    cwd: directory ? state : deployRoot,
-    detached: true,
-    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
+  const args = [wranglerBin, 'pages', 'dev', ...(directory ? [directory] : [])];
+  const server = spawn(
+    process.execPath,
+    [...args, '--ip', '127.0.0.1', '--port', String(port), '--persist-to', state],
+    {
+      cwd: directory ? state : deployRoot,
+      detached: true,
+      env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+      stdio: ['ignore', 'pipe', 'pipe']
+    }
+  );
   let log = '';
   server.stdout.on('data', chunk => (log += chunk));
   server.stderr.on('data', chunk => (log += chunk));
