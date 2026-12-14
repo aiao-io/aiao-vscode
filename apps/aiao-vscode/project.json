@@ -183,8 +183,21 @@
       ],
       "options": {
         "cwd": "apps/aiao-vscode",
-        "command": "vitest run --config vite.config.mts --project=aiao-vscode-browser"
+        "command": "vitest run --config vite.config.mts --project=aiao-vscode-browser --reporter=verbose"
       }
+    },
+    "test-browser-budgets": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build", "assets"],
+      "outputs": ["{workspaceRoot}/dist/{projectRoot}/benchmarks"],
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "vitest run --config vite.config.mts --project=aiao-vscode-browser --reporter=verbose",
+        "env": {
+          "AIAO_ENFORCE_TIMING_BUDGETS": "1"
+        }
+      },
+      "cache": false
     },
     "coverage": {
       "executor": "nx:run-commands",
