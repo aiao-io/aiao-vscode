@@ -5,6 +5,9 @@ name: CI
 #         部署链路的离线校验 deploy-test、verify-functions、verify-pages-routing（wrangler pages dev 起本地 Pages），
 #         以及 verify-* 公共参数的单测 scripts-test。
 #   browser：test-browser（真实 Chromium 的基准用例）与 aiao-vscode-e2e（Playwright，系统 Google Chrome）。
+#            test-browser 只断言功能正确，计时预算（如 US-413 本机档回显 P95 ≤ 300ms）只记录实测值、不判定：
+#            共享 runner 的计时随负载漂移（同一提交曾测得 306.71ms，本机参考机器 165–270ms）。
+#            预算在参考机器上用 `nx run aiao-vscode:test-browser-budgets`（AIAO_ENFORCE_TIMING_BUDGETS=1）强制。
 #   verify：verify-* 采证脚本（headless Chromium）。按脚本的设计连 `nx serve aiao-vscode`（4320），
 #           报告经 AIAO_VSCODE_REPORT_DIR 写到临时目录作为 artifact 上传，不改动已签入的 benchmarks/。
 #
@@ -70,12 +73,26 @@ jobs:
           free-disk: 'true'
       - uses: ./.github/actions/playwright-chromium
       - name: Browser benchmarks (vitest + Playwright Chromium)
+        id: test_browser
+        env:
+          AIAO_REMOTE_WORKTREE_MEASUREMENTS: ${{ github.workspace }}/dist/apps/aiao-vscode/benchmarks/remote-worktree.json
         run: pnpm nx run aiao-vscode:test-browser --output-style=static
+      # 实测耗时与基准报告；用例没走到写报告那一步时可能没有文件，所以只告警
+      - name: Upload browser benchmark reports
+        if: ${{ always() && steps.test_browser.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-benchmarks
+          path: dist/apps/aiao-vscode/benchmarks/
+          retention-days: 7
+          if-no-files-found: warn
       - name: E2E
+        id: e2e
         run: pnpm nx run-many -t e2e --parallel=1 --output-style=static
-      # workbench.config.ts 的 outputDir 与 html 报告都落在 {projectRoot}/test-output/playwright/ 下
+      # workbench.config.ts 的 outputDir 与 html 报告都落在 {projectRoot}/test-output/playwright/ 下；
+      # 只在 e2e 真跑过时上传，这时缺报告就是真问题
       - name: Upload Playwright report
-        if: ${{ !cancelled() }}
+        if: ${{ always() && steps.e2e.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-report
