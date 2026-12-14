@@ -12,7 +12,7 @@ tags: [aiao-vscode, orbit, window, tauri]
 # 在 Aiao Desktop 的透明窗口里自绘标题栏
 
 作为在 Aiao Desktop 里写代码的人，我要 Aiao Code 的标题栏就是窗口的标题栏：左侧是 macOS 的红黄绿，点了就关闭、最小化、缩放，空白处能拖动窗口，外面不再套一层桌面的标题栏。
-桌面方的需求是 [ADESK-US-204](../../../../aiao-desktop/requirements/stories/application/ADESK-US-204-transparent-window.md)（决策 [D-14](../../../../aiao-desktop/requirements/decisions.md#d-14透明窗口与窗口接口参考-tauri)），本故事只管 Aiao Code 这一侧，做法参考 Tauri 应用区分网页与桌面窗口。
+桌面方的需求是 [ADESK-US-204](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/stories/application/ADESK-US-204-transparent-window.md)（决策 [D-14](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/decisions.md#d-14透明窗口与窗口接口参考-tauri)），本故事只管 Aiao Code 这一侧，做法参考 Tauri 应用区分网页与桌面窗口。
 
 ## 范围
 

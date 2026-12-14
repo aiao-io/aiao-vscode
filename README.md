@@ -21,11 +21,14 @@ pnpm nx run-many -t lint test build
 
 ## Status after the split
 
-The code was moved as-is; fixing the build in the new home is a follow-up.
+- `@aiao/*` packages that stayed in aiao-io/rxdb are consumed from npm at `0.0.29`:
+  `@aiao/rxdb`, `@aiao/rxdb-angular`, `@aiao/rxdb-devtools`, `@aiao/rxdb-adapter-sqlite-wasm`, `@aiao/rxdb-plugin-storage`, `@aiao/rxdb-plugin-working-tree`, `@aiao/code-editor`, `@aiao/code-editor-angular`, `@aiao/orbit`.
+- The sqlite-wasm binaries copied by `aiao-vscode:build` come from the root `@subframe7536/sqlite-wasm` dependency (`node_modules/@subframe7536/sqlite-wasm/dist`).
+- CI (`.github/workflows/ci.yml`) runs format, lint, typecheck, test, build, the offline deploy checks (`deploy-test`, `verify-functions`, `verify-pages-routing`), `test-browser` and `aiao-vscode-e2e`.
+  Not run in CI: the `verify-*` evidence scripts (they rewrite the checked-in JSON under `apps/aiao-vscode/benchmarks/`; `verify-github-oauth` needs a real GitHub OAuth app and account) and `deploy` (publishes to Cloudflare Pages, needs `CLOUDFLARE_API_TOKEN`).
 
-- `@aiao/*` packages that stayed in aiao-io/rxdb are consumed from npm at `0.0.28`:
-  `@aiao/rxdb`, `@aiao/rxdb-angular`, `@aiao/rxdb-devtools`, `@aiao/rxdb-adapter-sqlite-wasm`, `@aiao/rxdb-plugin-storage`, `@aiao/rxdb-plugin-working-tree`, `@aiao/code-editor`, `@aiao/code-editor-angular`.
-  The moved code was written against rxdb main, so APIs newer than 0.0.28 will not resolve yet.
-- Not published to npm yet (imports currently unresolved): `@aiao/orbit`.
-- Root scripts copied from rxdb: scripts/ci/test-prereq-tasks.mjs, scripts/e2e-static-server.mjs
-- apps/aiao-vscode/project.json: dropped implicitDependencies rxdb, rxdb-adapter-sqlite-wasm, rxdb-angular, rxdb-devtools, code-editor, code-editor-angular
+### Known issues
+
+- There is no requirements gate in this repository (rxdb's `requirements-consistency` check used to cover `apps/aiao-vscode/requirements`). Links from the requirement docs to files that stayed in aiao-io/rxdb or moved to aiao-io/aiao-desktop point at the pinned split source `aiao-io/rxdb@3e75ddd35`.
+- `apps/aiao-vscode/requirements/vivari-comparison-research.md` links to `src/workbench/terminal/webcontainer-runtime.ts`, which had already been removed before the split.
+- `scripts/e2e-static-server.mjs` was copied from rxdb and is used by `apps/aiao-vscode-e2e/workbench.config.ts`.

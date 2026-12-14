@@ -12,7 +12,7 @@ tags: [aiao-vscode, orbit, micro-frontend, deploy]
 # 作为集成应用嵌入 Aiao Desktop
 
 作为在 Aiao Desktop 里写代码的人，我要在桌面的窗口里打开 Aiao Code，像直接访问 vscode.aiao.io 一样新建项目、编辑和跑终端。
-桌面方的需求是 [ADESK-US-203](../../../../aiao-desktop/requirements/stories/application/ADESK-US-203-aiao-code.md)（接入契约见 aiao-desktop 的 [D-12](../../../../aiao-desktop/requirements/decisions.md#d-12集成应用的接入契约)），本故事只管 Aiao Code 这一侧。
+桌面方的需求是 [ADESK-US-203](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/stories/application/ADESK-US-203-aiao-code.md)（接入契约见 aiao-desktop 的 [D-12](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/decisions.md#d-12集成应用的接入契约)），本故事只管 Aiao Code 这一侧。
 
 ## 范围
 
@@ -21,7 +21,7 @@ tags: [aiao-vscode, orbit, micro-frontend, deploy]
 - 托管响应头：`public/_headers` 给全部路径加 `Cross-Origin-Resource-Policy: cross-origin`。宿主页带 COEP 时，没有它的文档会被浏览器拦下（2026-11-13 实测线上 `ERR_BLOCKED_BY_RESPONSE`）。不加 `frame-ancestors`，嵌入范围与现在一致。
 - 发布：发布流程（[deploy/README](../../deploy/README.md)）发布后加一步桌面线上验收 `aiao-desktop-e2e:verify-aiao-code`。
 
-不在范围：跨源 iframe 的目录句柄、与桌面的主题联动和窗口标题同步。文件输入由 US-412 承接；嵌入 GitHub 登录由 [ADESK-US-203 #7](../../../../aiao-desktop/requirements/stories/application/ADESK-US-203-aiao-code.md#验收标准) 验收，不放宽 iframe sandbox。
+不在范围：跨源 iframe 的目录句柄、与桌面的主题联动和窗口标题同步。文件输入由 US-412 承接；嵌入 GitHub 登录由 [ADESK-US-203 #7](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/stories/application/ADESK-US-203-aiao-code.md#验收标准) 验收，不放宽 iframe sandbox。
 
 ## 验收
 

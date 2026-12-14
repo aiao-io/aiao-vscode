@@ -62,7 +62,7 @@ WASM 响应使用 `application/wasm`，JS 使用 `text/javascript`，CSS 使用 
 站点还必须返回 COOP / COEP 响应头（OPFS Git 与 JSPI WASM 依赖跨源隔离），本地 `serve` 与 e2e
 静态服务（`--coop-coep`）已内置，生产托管需自行配置等价响应头。
 
-工作台还是 [Aiao Desktop](../../aiao-desktop/README.md#接入集成应用) 的集成应用（[US-410](requirements/stories/US-410-desktop-embedding.md)）：
+工作台还是 [Aiao Desktop](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/README.md#接入集成应用) 的集成应用（[US-410](requirements/stories/US-410-desktop-embedding.md)）：
 `main.ts` 先用 `@aiao/orbit/client` 与桌面握手再启动 Angular，工作台挂载后报告就绪；直接访问时不握手，启动流程不变。
 桌面带 COEP，所以文档响应必须带 `Cross-Origin-Resource-Policy: cross-origin`（`public/_headers` 与本地 `serve` 已配置），
 否则浏览器直接拦下嵌入。嵌入时通过文件输入导入文件夹副本，不请求跨源目录句柄。GitHub 授权由支持回跳的桌面代开，完成后在原工作台登录；独立访问与 PAT 路径保持不变。

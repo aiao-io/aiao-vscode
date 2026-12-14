@@ -18,7 +18,7 @@ tags: [aiao-vscode, github, remote-repository, oauth, git, scm]
 **以便** 不动用本地工具链就能参与真实仓库的协作，把工作台闭环从 OPFS 本地项目扩展到 GitHub 托管项目
 
 具体症状：工作台已有 OPFS 本地 Git（US-404），但没有远端：不能浏览 / 打开 GitHub 仓库，
-不能把提交推送到远端。远端认证在 US-404 与 [Git + OPFS 研究](../../../../requirements/domain-research/browser-git-opfs.md)
+不能把提交推送到远端。远端认证在 US-404 与 [Git + OPFS 研究](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research/browser-git-opfs.md)
 里明确不承诺；本故事按 [vscode.dev GitHub 集成研究](../../../../requirements/domain-research/vscode-dev-github-integration.md)
 的结论承接这一块：浏览器里不做真 git，用 GitHub API 当文件系统与提交引擎。
 
