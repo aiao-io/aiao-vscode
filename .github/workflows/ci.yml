@@ -97,6 +97,10 @@ jobs:
         with:
           free-disk: 'true'
       - uses: ./.github/actions/playwright-chromium
+      # 采证脚本按中文界面文本定位、并量预览与编辑器的滚动同步；runner 没有 CJK 字体时中文全成方块，
+      # 行高与排版都和真实浏览器不同（apt 镜像与超时已由 playwright-chromium 里的 configure-apt 配好）
+      - name: Install CJK fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
       # serve 依赖 assets 与运行时宿主服务（vivari / nodepod 的独立源），三者都是常驻进程
       - name: Start dev server
         run: |
