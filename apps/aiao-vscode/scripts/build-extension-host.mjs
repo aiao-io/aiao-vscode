@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { patchWebviewPre } from './webview-pre-patch.mjs';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(join(appRoot, 'package.json'));
@@ -137,7 +138,9 @@ export async function buildExtensionHost(output) {
   });
   for (const [source, target] of nativeAssets) {
     await mkdir(dirname(target), { recursive: true });
-    await copyFile(source, target);
+    if (source.endsWith('/webview/browser/pre/index.html'))
+      await writeFile(target, patchWebviewPre(await readFile(source, 'utf8')));
+    else await copyFile(source, target);
   }
   const html = join(outdir, 'index.html');
   await writeFile(
