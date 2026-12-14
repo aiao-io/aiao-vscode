@@ -1,20 +1,29 @@
 name: CI
 
 # 覆盖面（能在 CI 跑的都在这里）：
-#   main：format / lint / typecheck / coverage（vitest 的 jsdom 与 node 两档单测，带覆盖率，即 test 目标的超集）/ build，
+#   main：format / lint / typecheck / coverage（vitest 的 jsdom 与 node 两档单测，带覆盖率，任一项低于 80% 即失败）/ build，
 #         部署链路的离线校验 deploy-test、verify-functions、verify-pages-routing（wrangler pages dev 起本地 Pages），
-#         以及 verify-* 公共参数的单测 scripts-test。
-#   browser：test-browser（真实 Chromium 的基准用例）与 aiao-vscode-e2e（Playwright，系统 Google Chrome）。
-#            test-browser 只断言功能正确，计时预算（如 US-413 本机档回显 P95 ≤ 300ms）只记录实测值、不判定：
-#            共享 runner 的计时随负载漂移（同一提交曾测得 306.71ms，本机参考机器 165–270ms）。
-#            预算在参考机器上用 `nx run aiao-vscode:test-browser-budgets`（AIAO_ENFORCE_TIMING_BUDGETS=1）强制。
-#   verify：verify-* 采证脚本（headless Chromium）。按脚本的设计连 `nx serve aiao-vscode`（4320），
-#           报告经 AIAO_VSCODE_REPORT_DIR 写到临时目录作为 artifact 上传，不改动已签入的 benchmarks/。
+#         以及 scripts-test（verify-* 公共参数、webview 补丁、根目录 e2e-static-server 的单测）。
+#   browser：test-browser（真实 Chromium 的基准用例，US-413 本机档回显 P95 ≤ 300ms 照常判定：预热 5 次、100 个样本按最近秩法取 P95）
+#            与 aiao-vscode-e2e（Playwright 自带的 chromium）。
+#   verify-dev：verify-* 采证脚本连 `nx serve aiao-vscode`（4320），含 vivari / nodepod 托管运行时与 offline / export。
+#   verify-prod：同一批交互脚本连生产构建（带 ngsw Service Worker，localhost:4330，即 Pages 与 aiao-desktop 用的 dist/browser）。
+#   报告经 AIAO_VSCODE_REPORT_DIR 写到临时目录作为 artifact 上传，不改动已签入的 benchmarks/。
+#
+# 托管运行时只跑能装起来的模板：vivari 与 Nodepod 都排除 Angular 模板。
+#   - vivari：内置 pnpm 对 Angular 依赖（esbuild、lmdb、msgpackr-extract、@parcel/watcher）的构建脚本报
+#     ERR_PNPM_IGNORED_BUILDS，安装即失败（已签入的 benchmarks/browser-workbench-runtimes-vivari.json 同样是 angular 0/3），
+#     是产品缺陷，见 README 的 Known issues，修好后去掉 verify-*-vivari 目标里的 --templates。
+#   - Nodepod：报告的 Node v22.12.0 低于 Angular CLI 22 的要求，`ng serve` 拒绝启动（apps/aiao-vscode/README.md）。
 #
 # 只因缺凭据而不在 CI 跑的目标：
 #   - aiao-vscode:verify-github-auth：需要真实账号的 GITHUB_PAT。
 #   - aiao-vscode:verify-github-oauth：需要真实 GitHub OAuth 应用与登录账号。
 #   - aiao-vscode:deploy：真实发布到 Cloudflare Pages，需要 CLOUDFLARE_API_TOKEN。
+#
+# 互相独立的检查各自一步，前一步失败不跳过后面的（`!cancelled()` 加 setup 成功），一次 CI 暴露所有问题；
+# 上传步骤只在产出它的步骤真跑过时执行，缺产物就是真问题（if-no-files-found: error）。
+# runner 与 Node 钉版本（ubuntu-26.04、.nvmrc），浏览器用锁文件里 Playwright 自带的 chromium。
 
 on:
   push:
@@ -37,62 +46,83 @@ concurrency:
 
 jobs:
   main:
-    name: lint / typecheck / coverage / build
-    runs-on: ubuntu-latest
+    name: format / lint / typecheck / coverage / build
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-workspace
+      - id: setup
+        uses: ./.github/actions/setup-workspace
         with:
           save-metadata-cache: 'true'
       # --all：PR 检出没有本地 main 分支，不带 --all 时 nx 会去 diff main 并直接报错
       - name: Format
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm nx format:check --all
-      - name: Lint, typecheck, coverage and build
-        run: pnpm nx run-many -t lint typecheck coverage build --parallel=3 --output-style=static
-      - name: Deploy checks (offline) and script tests
-        run: pnpm nx run-many -p aiao-vscode -t deploy-test verify-functions verify-pages-routing scripts-test --parallel=1 --output-style=static
+      - name: Lint
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm nx run-many -t lint --parallel=3 --output-style=static
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm nx run-many -t typecheck --parallel=3 --output-style=static
+      - name: Coverage
+        id: coverage
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm nx run-many -t coverage --parallel=1 --output-style=static
       - name: Upload coverage
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.coverage.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage
           path: coverage/apps/aiao-vscode/
           retention-days: 7
           if-no-files-found: error
+      - name: Build
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm nx run-many -t build --parallel=3 --output-style=static
+      - name: Script tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm nx run-many -t scripts-test --parallel=1 --output-style=static
+      - name: Deploy checks (offline)
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm nx run-many -p aiao-vscode -t deploy-test verify-functions verify-pages-routing --parallel=1 --output-style=static
 
   browser:
     name: test-browser / e2e
     needs: main
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-workspace
+      - id: setup
+        uses: ./.github/actions/setup-workspace
         with:
           free-disk: 'true'
-      - uses: ./.github/actions/playwright-chromium
+      - id: browsers
+        if: ${{ steps.setup.outcome == 'success' }}
+        uses: ./.github/actions/playwright-chromium
       - name: Browser benchmarks (vitest + Playwright Chromium)
         id: test_browser
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
         env:
           AIAO_REMOTE_WORKTREE_MEASUREMENTS: ${{ github.workspace }}/dist/apps/aiao-vscode/benchmarks/remote-worktree.json
         run: pnpm nx run aiao-vscode:test-browser --output-style=static
-      # 实测耗时与基准报告；用例没走到写报告那一步时可能没有文件，所以只告警
+      # 实测耗时与基准报告（remote-worktree 的预热与 100 个样本、git-runtime 报告）
       - name: Upload browser benchmark reports
-        if: ${{ always() && steps.test_browser.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.test_browser.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: browser-benchmarks
           path: dist/apps/aiao-vscode/benchmarks/
           retention-days: 7
-          if-no-files-found: warn
+          if-no-files-found: error
       - name: E2E
         id: e2e
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
         run: pnpm nx run-many -t e2e --parallel=1 --output-style=static
-      # workbench.config.ts 的 outputDir 与 html 报告都落在 {projectRoot}/test-output/playwright/ 下；
-      # 只在 e2e 真跑过时上传，这时缺报告就是真问题
+      # workbench.config.ts 的 outputDir 与 html 报告都落在 {projectRoot}/test-output/playwright/ 下
       - name: Upload Playwright report
-        if: ${{ always() && steps.e2e.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-report
@@ -100,50 +130,175 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  verify:
-    name: verify-* evidence scripts
+  verify-dev:
+    name: verify-* (dev server)
     needs: main
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
     env:
       AIAO_VSCODE_VERIFY_URL: http://localhost:4320/
       AIAO_VSCODE_REPORT_DIR: ${{ github.workspace }}/verify-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-workspace
+      - id: setup
+        uses: ./.github/actions/setup-workspace
         with:
           free-disk: 'true'
-      - uses: ./.github/actions/playwright-chromium
+      - id: browsers
+        if: ${{ steps.setup.outcome == 'success' }}
+        uses: ./.github/actions/playwright-chromium
       # 采证脚本按中文界面文本定位、并量预览与编辑器的滚动同步；runner 没有 CJK 字体时中文全成方块，
       # 行高与排版都和真实浏览器不同（apt 镜像与超时已由 playwright-chromium 里的 configure-apt 配好）
       - name: Install CJK fonts
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
-      # serve 依赖 assets 与运行时宿主服务（vivari / nodepod 的独立源），三者都是常驻进程
+        id: fonts
+        if: ${{ steps.browsers.outcome == 'success' }}
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'fonts-noto-cjk=1:20240730+repack1-1build1'
+      # serve 依赖 assets 与运行时宿主服务（vivari 4331 / nodepod 4332），三者都是常驻进程
       - name: Start dev server
+        id: server
+        if: ${{ steps.fonts.outcome == 'success' }}
         run: |
           nohup pnpm nx serve aiao-vscode --output-style=stream > "$RUNNER_TEMP/serve.log" 2>&1 &
+          server=$!
+          echo "pid=$server" >> "$GITHUB_OUTPUT"
           for _ in $(seq 1 120); do
-            if curl -sf "$AIAO_VSCODE_VERIFY_URL" > /dev/null; then exit 0; fi
+            if ! kill -0 "$server" 2>/dev/null; then echo "nx serve 已退出"; cat "$RUNNER_TEMP/serve.log"; exit 1; fi
+            if curl -sf --max-time 5 "$AIAO_VSCODE_VERIFY_URL" > /dev/null; then exit 0; fi
             sleep 5
           done
-          cat "$RUNNER_TEMP/serve.log"
-          exit 1
-      - name: Verify (dev server)
+          echo "nx serve 10 分钟内没有就绪"; cat "$RUNNER_TEMP/serve.log"; exit 1
+      - name: Verify editor, layout, Markdown, save-preview and SCM
+        id: verify_ui
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
         run: >-
           pnpm nx run-many -p aiao-vscode --parallel=1 --output-style=static
-          -t verify-commands verify-docking verify-markdown-extension verify-save-preview verify-scm verify-terminal
-          verify-runtimes
+          -t verify-commands verify-docking verify-markdown-extension verify-save-preview verify-scm
+      - name: Verify terminal (WebContainer, vivari, Nodepod)
+        id: verify_terminal
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        run: >-
+          pnpm nx run-many -p aiao-vscode --parallel=1 --output-style=static
+          -t verify-terminal verify-terminal-vivari verify-terminal-nodepod
+      - name: Verify runtimes (esbuild-wasm / WebContainer, vivari, Nodepod)
+        id: verify_runtimes
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        run: >-
+          pnpm nx run-many -p aiao-vscode --parallel=1 --output-style=static
+          -t verify-runtimes verify-runtimes-vivari verify-runtimes-nodepod
       # 这两个不连开发服务：offline 自己托管生产构建验 Service Worker，export 在临时目录对导出模板冷安装并构建
-      - name: Verify (production build, exported templates)
-        run: pnpm nx run-many -p aiao-vscode -t verify-offline verify-export --parallel=1 --output-style=static
-      - name: Collect dev server log
-        if: ${{ !cancelled() }}
-        run: mkdir -p "$AIAO_VSCODE_REPORT_DIR" && cp "$RUNNER_TEMP/serve.log" "$AIAO_VSCODE_REPORT_DIR/serve.log"
+      - name: Verify offline
+        id: verify_offline
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: pnpm nx run aiao-vscode:verify-offline --output-style=static
+      - name: Verify export
+        id: verify_export
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: pnpm nx run aiao-vscode:verify-export --output-style=static
+      - name: Stop dev server
+        if: ${{ always() && steps.server.outputs.pid != '' }}
+        # nx serve 底下还有 assets 监听、Angular 开发服务器与宿主服务几个子进程，按命令行一起停
+        run: |
+          kill "${{ steps.server.outputs.pid }}" || true
+          pkill -f 'nx serve aiao-vscode' || true
+          pkill -f 'scripts/serve-runtime-hosts.mjs' || true
       - name: Upload verify reports
-        if: ${{ !cancelled() }}
+        if: >-
+          ${{ !cancelled() && (steps.verify_ui.outcome != 'skipped' || steps.verify_terminal.outcome != 'skipped'
+          || steps.verify_runtimes.outcome != 'skipped' || steps.verify_offline.outcome != 'skipped'
+          || steps.verify_export.outcome != 'skipped') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: verify-reports
+          name: verify-reports-dev
           path: verify-reports/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload dev server log
+        if: ${{ !cancelled() && steps.server.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: serve-log-dev
+          path: ${{ runner.temp }}/serve.log
+          retention-days: 7
+          if-no-files-found: error
+
+  verify-prod:
+    name: verify-* (production build)
+    needs: main
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      # 4330 是部署配置（src/runtime-hosts/hosts.ts）里本地生产构建的工作台来源，vivari / Nodepod 宿主只接受表里的来源
+      AIAO_VSCODE_VERIFY_URL: http://localhost:4330/
+      AIAO_VSCODE_REPORT_DIR: ${{ github.workspace }}/verify-reports
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: setup
+        uses: ./.github/actions/setup-workspace
+        with:
+          free-disk: 'true'
+      - id: browsers
+        if: ${{ steps.setup.outcome == 'success' }}
+        uses: ./.github/actions/playwright-chromium
+      - name: Install CJK fonts
+        id: fonts
+        if: ${{ steps.browsers.outcome == 'success' }}
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends 'fonts-noto-cjk=1:20240730+repack1-1build1'
+      - name: Build
+        id: build
+        if: ${{ steps.fonts.outcome == 'success' }}
+        run: pnpm nx run aiao-vscode:build --output-style=static
+      # 不用 @nx/web:file-server（serve-static）：它不发 COOP / COEP，工作台的 OPFS Git 与 JSPI WASM 需要跨源隔离，
+      # 与 aiao-vscode-e2e 一样用 scripts/e2e-static-server.mjs --coop-coep 托管 dist/browser；宿主服务另起
+      - name: Start production server
+        id: server
+        if: ${{ steps.build.outcome == 'success' }}
+        run: |
+          nohup node scripts/e2e-static-server.mjs --root apps/aiao-vscode/dist/browser --port 4330 --host localhost --coop-coep \
+            > "$RUNNER_TEMP/serve.log" 2>&1 &
+          server=$!
+          (cd apps/aiao-vscode && exec nohup node scripts/serve-runtime-hosts.mjs) > "$RUNNER_TEMP/hosts.log" 2>&1 &
+          hosts=$!
+          echo "pid=$server" >> "$GITHUB_OUTPUT"
+          echo "hosts=$hosts" >> "$GITHUB_OUTPUT"
+          for _ in $(seq 1 60); do
+            if ! kill -0 "$server" 2>/dev/null || ! kill -0 "$hosts" 2>/dev/null; then
+              echo "静态服务或宿主服务已退出"; cat "$RUNNER_TEMP/serve.log" "$RUNNER_TEMP/hosts.log"; exit 1
+            fi
+            if curl -sf --max-time 5 -o /dev/null "$AIAO_VSCODE_VERIFY_URL" \
+              && curl -sf --max-time 5 -o /dev/null http://localhost:4331/runtime-host.html; then exit 0; fi
+            sleep 2
+          done
+          echo "2 分钟内没有就绪"; cat "$RUNNER_TEMP/serve.log" "$RUNNER_TEMP/hosts.log"; exit 1
+      - name: Verify editor, layout, Markdown, save-preview and SCM
+        id: verify_ui
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        run: >-
+          pnpm nx run-many -p aiao-vscode --parallel=1 --output-style=static
+          -t verify-markdown-extension verify-commands verify-docking verify-save-preview verify-scm
+      - name: Verify terminal (WebContainer, vivari, Nodepod)
+        id: verify_terminal
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        run: >-
+          pnpm nx run-many -p aiao-vscode --parallel=1 --output-style=static
+          -t verify-terminal verify-terminal-vivari verify-terminal-nodepod
+      - name: Stop production server
+        if: ${{ always() && steps.server.outputs.pid != '' }}
+        run: kill "${{ steps.server.outputs.pid }}" "${{ steps.server.outputs.hosts }}" || true
+      - name: Upload verify reports
+        if: ${{ !cancelled() && (steps.verify_ui.outcome != 'skipped' || steps.verify_terminal.outcome != 'skipped') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verify-reports-prod
+          path: verify-reports/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload server logs
+        if: ${{ !cancelled() && steps.server.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: serve-log-prod
+          path: |
+            ${{ runner.temp }}/serve.log
+            ${{ runner.temp }}/hosts.log
           retention-days: 7
           if-no-files-found: error

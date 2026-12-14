@@ -13,7 +13,8 @@ export default defineConfig({
   workers: 1,
   use: {
     ...devices['Desktop Chrome'],
-    channel: process.env['AIAO_PLAYWRIGHT_CHANNEL'] || 'chrome',
+    // 默认用锁文件里 Playwright 自带的 chromium（版本随 @playwright/test 钉死）；要用系统浏览器时设 AIAO_PLAYWRIGHT_CHANNEL
+    ...(process.env['AIAO_PLAYWRIGHT_CHANNEL'] ? { channel: process.env['AIAO_PLAYWRIGHT_CHANNEL'] } : {}),
     baseURL: 'http://127.0.0.1:4321',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure'

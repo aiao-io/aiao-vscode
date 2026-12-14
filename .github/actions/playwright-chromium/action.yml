@@ -2,7 +2,7 @@ name: Playwright chromium
 description: 装 Playwright chromium（含系统依赖），带缓存。
 
 # 只装 chromium，不装全套：test-browser 与 verify-* 脚本用 Playwright 自带的 chromium，
-# aiao-vscode-e2e 用 runner 预装的 Google Chrome（channel: chrome），没有用例跑 firefox / webkit。
+# aiao-vscode-e2e 也用它（不再用 runner 预装的 Google Chrome，版本随锁文件钉死），没有用例跑 firefox / webkit。
 # 将来若放开 firefox/webkit：改这里的安装参数**和** cache key，两者必须同时改。
 #
 # 系统依赖不走 `--with-deps`，改成「探测缺库才装」，见下方两个 Linux-only 步骤：
