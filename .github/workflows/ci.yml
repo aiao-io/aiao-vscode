@@ -1,5 +1,17 @@
 name: CI
 
+# 覆盖面（能在 CI 跑的都在这里）：
+#   main：format / lint / typecheck / test（node + happy-dom 两档 vitest）/ build，
+#         以及部署链路的离线校验：deploy-test、verify-functions、verify-pages-routing（wrangler pages dev 起本地 Pages）。
+#   browser：test-browser（真实 Chromium 的基准用例）与 aiao-vscode-e2e（Playwright，系统 Google Chrome）。
+#
+# 刻意不在 CI 跑的目标与原因：
+#   - aiao-vscode:verify-*（commands / docking / export / github-* / markdown-extension / offline / runtimes /
+#     save-preview / scm / terminal）：采证脚本，会重写 apps/aiao-vscode/benchmarks/ 下已签入的证据 JSON；
+#     verify-github-oauth 还要真实 GitHub OAuth 应用与账号，verify-export 会对导出的模板再跑一遍 npm 安装与构建。
+#     它们在本地按需手动跑，结果随 PR 签入。
+#   - aiao-vscode:deploy：真实发布到 Cloudflare Pages，需要 CLOUDFLARE_API_TOKEN，只在发布时手动执行。
+
 on:
   push:
     branches: [main]
@@ -13,6 +25,7 @@ env:
   CI: true
   NX_NO_CLOUD: true
   NX_DAEMON: false
+  NX_TUI: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -32,12 +45,13 @@ jobs:
           save-metadata-cache: 'true'
       - name: Format
         run: pnpm nx format:check
-        continue-on-error: true
       - name: Lint, typecheck, test and build
         run: pnpm nx run-many -t lint typecheck test build --parallel=3 --output-style=static
+      - name: Deploy checks (offline)
+        run: pnpm nx run-many -p aiao-vscode -t deploy-test verify-functions verify-pages-routing --parallel=1 --output-style=static
 
-  e2e:
-    name: e2e
+  browser:
+    name: test-browser / e2e
     needs: main
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -47,15 +61,16 @@ jobs:
         with:
           free-disk: 'true'
       - uses: ./.github/actions/playwright-chromium
+      - name: Browser benchmarks (vitest + Playwright Chromium)
+        run: pnpm nx run aiao-vscode:test-browser --output-style=static
       - name: E2E
         run: pnpm nx run-many -t e2e --parallel=1 --output-style=static
+      # workbench.config.ts 的 outputDir 与 html 报告都落在 {projectRoot}/test-output/playwright/ 下
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-report
-          path: |
-            dist/.playwright/**
-            **/playwright-report/**
-            **/test-results/**
+          path: apps/aiao-vscode-e2e/test-output/playwright/
+          retention-days: 7
           if-no-files-found: ignore

@@ -6,6 +6,8 @@ const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
 export default defineConfig({
   testDir: './src',
   outputDir: './test-output/playwright/output',
+  // CI 上传 {projectRoot}/test-output/playwright/：trace / 截图在 output/，html 报告在 report/
+  reporter: [['list'], ['html', { outputFolder: './test-output/playwright/report', open: 'never' }]],
   testMatch: ['workbench.spec.ts'],
   timeout: 60000,
   workers: 1,
