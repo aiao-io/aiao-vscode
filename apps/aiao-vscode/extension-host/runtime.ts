@@ -292,10 +292,11 @@ async function activate(initial: ExtensionSnapshot): Promise<void> {
   send({ type: 'ready', commands });
 }
 
+// 只列以预览面板为目标的命令。togglePreviewLock 不在其中：0.8.40 的实现读 activeTextEditor，
+// 预览拿到焦点时它为空，命令直接 return，锁定静默失效。
 const previewCommands = new Set([
   'markdown-preview-enhanced.openCurrentSourceInEditor',
   'markdown-preview-enhanced.openCurrentSourceInEditorAndClosePreview',
-  'markdown-preview-enhanced.togglePreviewLock',
   'markdown-preview-enhanced.toggleScrollSync',
   'markdown-preview-enhanced.toggleLiveUpdate',
   'markdown-preview-enhanced.toggleBreakOnSingleNewLine'
