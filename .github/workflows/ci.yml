@@ -43,8 +43,9 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           save-metadata-cache: 'true'
+      # --all：PR 检出没有本地 main 分支，不带 --all 时 nx 会去 diff main 并直接报错
       - name: Format
-        run: pnpm nx format:check
+        run: pnpm nx format:check --all
       - name: Lint, typecheck, test and build
         run: pnpm nx run-many -t lint typecheck test build --parallel=3 --output-style=static
       - name: Deploy checks (offline)
