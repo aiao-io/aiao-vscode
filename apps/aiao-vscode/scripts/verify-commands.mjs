@@ -3,11 +3,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
+import { verifyOptions } from './verify-options.mjs';
 
-const url = process.argv.find(value => value.startsWith('--url='))?.slice('--url='.length) ?? 'http://localhost:4320/';
 const host = 'vscode';
 
-const directory = resolve(import.meta.dirname, '../benchmarks');
+const { url, reportDirectory: directory } = verifyOptions();
 const reportPath = resolve(directory, `browser-workbench-commands-${host}.json`);
 const report = { format: 'aiao.workbench.commands', version: 1, host, url, status: 'failed', checks: [] };
 const browser = await chromium.launch({ headless: true });
@@ -175,10 +175,13 @@ try {
   assert.equal(await content(editor(path)), before);
   report.checks.push('quick-open-escape-restores-focus-and-buffer');
 
+  // 底部面板的初始显隐取决于布局默认值：只断言命令真的切换了它，并切回原状
+  const problems = root.locator('[data-dock-panel="problems"]');
+  const panelShown = await problems.isVisible();
   await palette('togglePanel');
-  await expect(root.locator('[data-dock-panel="problems"]')).not.toBeVisible();
+  await expect(problems).toBeVisible({ visible: !panelShown });
   await palette('togglePanel');
-  await expect(root.locator('[data-dock-panel="problems"]')).toBeVisible();
+  await expect(problems).toBeVisible({ visible: panelShown });
   report.checks.push('command-palette-executes-real-layout-command');
 
   await editor(path).focus();

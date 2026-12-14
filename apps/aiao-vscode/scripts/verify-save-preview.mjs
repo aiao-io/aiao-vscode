@@ -3,13 +3,13 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
+import { verifyOptions } from './verify-options.mjs';
 
-const url = process.argv.find(value => value.startsWith('--url='))?.slice('--url='.length) ?? 'http://localhost:4320/';
+const { url, reportDirectory } = verifyOptions();
 const functionalOnly = process.argv.includes('--functional-only');
 const maximumWarmMs = process.argv.find(value => value.startsWith('--max-warm-ms='))?.slice('--max-warm-ms='.length);
 if (maximumWarmMs !== undefined)
   assert(Number.isFinite(Number(maximumWarmMs)) && Number(maximumWarmMs) > 0, '性能预算必须为正数');
-const reportDirectory = resolve(import.meta.dirname, '../benchmarks');
 const reportPath = resolve(reportDirectory, 'browser-workbench-save-preview-verification.json');
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1680, height: 1050 } });
@@ -64,8 +64,15 @@ async function expectHeading(value) {
   await expect(preview.getByRole('heading', { name: value, exact: true })).toBeVisible({ timeout: 30000 });
 }
 
+// 全新配置首启不再自动建 Demo 项目（US-407）：先建项目，再置位 sessionStorage 刷新，
+// 让探针只在「重开已有项目」那次加载里扣住 Git 历史与首个保存，建项目时的请求原样放行。
+const HOLD_FLAG = 'aiao-save-preview-hold';
+
 async function installWorkerProbe() {
-  await page.addInitScript(() => {
+  await page.addInitScript(holdFlag => {
+    // 初始化脚本也会进沙箱预览 iframe：那里读 sessionStorage 会抛 SecurityError，Git Worker 也只在工作台主文档里建
+    if (window !== window.top) return;
+    const armed = sessionStorage.getItem(holdFlag) === '1';
     const NativeWorker = globalThis.Worker;
     const state = { requests: [], historyRequestIds: [], historyReleased: false, saveReleased: false };
     const heldHistory = [];
@@ -125,13 +132,13 @@ async function installWorkerProbe() {
             projectId: message.payload?.projectId,
             source
           });
-          if (message.action === 'history' && !state.historyReleased) state.historyRequestIds.push(message.id);
-          if (message.action === 'save' && state.saveRequestId === undefined) state.saveRequestId = message.id;
+          if (armed && message.action === 'history' && !state.historyReleased) state.historyRequestIds.push(message.id);
+          if (armed && message.action === 'save' && state.saveRequestId === undefined) state.saveRequestId = message.id;
         }
         super.postMessage(message, ...transfer);
       }
     };
-  });
+  }, HOLD_FLAG);
 }
 
 async function workerProbe() {
@@ -150,20 +157,23 @@ async function workerProbe() {
 }
 
 async function verifyInitialReadOnly() {
+  await page.evaluate(flag => sessionStorage.setItem(flag, '1'), HOLD_FLAG);
+  await page.reload();
   await page.waitForFunction(() => globalThis.__aiaoSavePreviewProbe.historyHeldAt !== undefined);
-  await expectHeading('Hello React');
+  await page.evaluate(flag => sessionStorage.removeItem(flag), HOLD_FLAG);
+  await expectHeading('本地 React 模板');
   assert.equal((await workerProbe()).historyReleased, false, '初始预览不得等待 Git 历史读取');
   const editor = await openEditor(mainPath);
   const original = await content(editor);
-  assert(original.includes('Hello React'));
-  await replace(editor, original.replace('Hello React', 'initial-read-only-draft'));
+  assert(original.includes('本地 React 模板'));
+  await replace(editor, original.replace('本地 React 模板', 'initial-read-only-draft'));
   await expect(status).toContainText('未保存');
   await page.waitForFunction(() => performance.now() - globalThis.__aiaoSavePreviewProbe.historyHeldAt >= 1800);
   assert.equal((await workerProbe()).saves.length, 0, '未按保存的初始草稿不能触发 backend.save');
 
   await saveCurrent(editor);
   await page.waitForFunction(() => globalThis.__aiaoSavePreviewProbe.saveHeld === true);
-  await replace(editor, original.replace('Hello React', 'initial-user-save-latest'));
+  await replace(editor, original.replace('本地 React 模板', 'initial-user-save-latest'));
   await page.evaluate(() => globalThis.__aiaoSavePreviewProbe.releaseHistory());
   await page.evaluate(() => globalThis.__aiaoSavePreviewProbe.releaseSave());
   await expectHeading('initial-user-save-latest');
@@ -184,10 +194,11 @@ async function verifyInitialReadOnly() {
     'initial-draft-never-implicitly-saved',
     'history-release-during-save-keeps-latest-preview'
   );
+  return original;
 }
 
 async function createProject() {
-  await expect(status).toContainText('已保存', { timeout: 30000 });
+  await expect(status).toContainText('尚未打开项目', { timeout: 30000 });
   await root.getByRole('button', { name: '应用程序菜单', exact: true }).click();
   await root.getByRole('menuitem', { name: '新建项目', exact: true }).click();
   await page.getByRole('textbox', { name: '项目名称', exact: true }).fill('Save preview verification');
@@ -293,11 +304,14 @@ try {
   await mkdir(reportDirectory, { recursive: true });
   await installWorkerProbe();
   await page.goto(url);
-  await verifyInitialReadOnly();
   await createProject();
+  const original = await verifyInitialReadOnly();
   const editor = await openEditor(mainPath);
-  const original = await content(editor);
-  assert(original.includes('本地 React 模板'));
+  // 还原初始只读场景改过的标题，后面的采样与功能检查都从模板原文出发
+  await replace(editor, original);
+  await saveCurrent(editor);
+  await expectHeading('本地 React 模板');
+  await expect(status).toContainText('已保存', { timeout: 30000 });
   if (!functionalOnly) report.timing = await measureAutomatic(editor, original);
   await verifyFunctional(editor, original);
   assert.deepEqual(errors, []);

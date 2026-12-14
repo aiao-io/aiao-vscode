@@ -8,12 +8,12 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
+import { verifyOptions } from './verify-options.mjs';
 
 const execFile = promisify(execFileCallback);
-const url = process.argv.find(value => value.startsWith('--url='))?.slice('--url='.length) ?? 'http://localhost:4320/';
 const host = 'vscode';
 
-const output = join(import.meta.dirname, '../benchmarks');
+const { url, reportDirectory: output } = verifyOptions();
 await mkdir(output, { recursive: true });
 const reportPath = join(output, `browser-workbench-scm-${host}.json`);
 const screenshot = join(output, `browser-workbench-scm-${host}.png`);
@@ -43,14 +43,19 @@ page.on('dialog', dialog => {
   unexpectedDialogs.push({ type: dialog.type(), message: dialog.message() });
   void dialog.dismiss();
 });
+// 摘要按地址从静态服务重新取：页面里被 terminate 的 Worker（见 exportedArchive）的脚本响应，
+// Playwright 的 response.body() 永远等不到正文，finally 里的 Promise.all 会一直挂住。
 page.on('response', response => {
   if (!response.url().endsWith('/git-worker.js')) return;
+  const status = response.status();
   assetRequests.push(
-    response.body().then(bytes => ({
-      url: response.url(),
-      status: response.status(),
-      sha256: createHash('sha256').update(bytes).digest('hex')
-    }))
+    fetch(response.url())
+      .then(fetched => fetched.arrayBuffer())
+      .then(bytes => ({
+        url: response.url(),
+        status,
+        sha256: createHash('sha256').update(new Uint8Array(bytes)).digest('hex')
+      }))
   );
 });
 

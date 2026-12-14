@@ -5,6 +5,7 @@ import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect as playwrightExpect } from 'playwright/test';
 import { assertRuntimeHost, isHostedRuntime, runtimeHostFor, startRuntimeHost } from './runtime-host-server.mjs';
+import { verifyOptions } from './verify-options.mjs';
 
 const expect = playwrightExpect.configure({ timeout: 30000 });
 
@@ -57,7 +58,8 @@ const argument = name => process.argv.find(value => value.startsWith(`--${name}=
 const runtime = argument('runtime');
 const templates = (argument('templates') ?? 'vanilla,react,vue,angular').split(',');
 const production = process.argv.includes('--production') ? await serveProduction() : undefined;
-const baseURL = new URL(production?.url ?? argument('url') ?? 'http://localhost:4320/');
+const options = verifyOptions();
+const baseURL = new URL(production?.url ?? options.url);
 if (runtime) baseURL.searchParams.set('runtime', runtime);
 const url = baseURL.href;
 const hosted = runtime !== undefined && isHostedRuntime(runtime);
@@ -65,7 +67,10 @@ const runtimeHost =
   !hosted ? undefined
   : production ? await startRuntimeHost()
   : await assertRuntimeHost(runtimeHostFor(runtime, url));
-const reportPath = resolve(import.meta.dirname, '..', argument('out') ?? 'benchmarks/browser-workbench-terminal.json');
+const reportPath =
+  argument('out') ?
+    resolve(import.meta.dirname, '..', argument('out'))
+  : join(options.reportDirectory, 'browser-workbench-terminal.json');
 const report = {
   format: 'aiao.workbench.terminal',
   version: 1,

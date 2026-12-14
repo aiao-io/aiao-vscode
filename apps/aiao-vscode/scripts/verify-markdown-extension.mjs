@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
 import { isTikzResource } from '../src/workbench/extensions/markdown-resource-origin.ts';
+import { verifyOptions } from './verify-options.mjs';
 
-const url = process.argv.find(value => value.startsWith('--url='))?.slice('--url='.length) ?? 'http://localhost:4320/';
-const directory = resolve(import.meta.dirname, '../benchmarks');
+const { url, reportDirectory: directory } = verifyOptions();
 const report = {
   format: 'aiao.workbench.markdown-extension',
   version: 1,

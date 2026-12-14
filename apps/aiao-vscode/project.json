@@ -268,6 +268,14 @@
         "command": "node --test deploy/deploy.spec.mjs"
       }
     },
+    "scripts-test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "node --test scripts/verify-options.spec.mjs"
+      }
+    },
     "deploy": {
       "executor": "nx:run-commands",
       "cache": false,
