@@ -51,7 +51,7 @@ Refs: VSCODE-US-XXX
 
 ## 需求门禁
 
-更新需求后运行 `pnpm nx run aiao-vscode:requirements-check`（`apps/aiao-vscode/scripts/check-requirements.mjs`，CI 的 main job 也跑）。它目前只核对本目录与仓库根 `requirements/` 下 Markdown 的本地链接目标存在（模板按复制到的目录解析，如 `stories/<domain>/`），以及指向 aiao-io/rxdb 文件的链接钉了 40 位提交 SHA、且这个 SHA 在脚本的 `PINNED_RXDB_COMMITS` 里登记过——这类绝对链接只校验 SHA，不核实路径；`*.template.md` 里的占位链接不当真。故事 YAML、AC 编号、硬依赖与派生视图数字还没有自动校验：存量故事改成 `VSCODE-US-XXX` 的结构前，兄弟仓库那套完整的故事门禁套不上，改动时按下面的「变更步骤」人工核对。通过结构门禁不等于通过真实能力验收。
+更新需求后运行 `pnpm nx run aiao-vscode:requirements-check`（`apps/aiao-vscode/scripts/check-requirements.mjs`，CI 的 main job 也跑）。它目前只核对本目录与仓库根 `requirements/` 下 Markdown 的本地链接目标存在（模板按复制到的目录解析，如 `stories/<domain>/`），以及全文里指向 aiao-io/rxdb 的每个 URL（行内链接、引用式定义、尖括号自动链接、裸 URL、代码里的都算，不区分大小写）：文件引用（`blob`、`tree`（不带路径也算）、`raw`、`raw.githubusercontent.com`）必须钉 40 位提交 SHA，且这个 SHA 在脚本的 `PINNED_RXDB_COMMITS` 里登记过，只校验 SHA、不核实路径；非文件引用只放行仓库根、`pull/<N>`、`issues/<N>`、`commit/<40 位 SHA>`，其它写法报错。`*.template.md` 里带占位符的相对链接跳过可达性检查，rxdb 链接的 SHA 检查照常。故事 YAML、AC 编号、硬依赖与派生视图数字还没有自动校验：存量故事改成 `VSCODE-US-XXX` 的结构前，兄弟仓库那套完整的故事门禁套不上，改动时按下面的「变更步骤」人工核对。通过结构门禁不等于通过真实能力验收。
 
 ## 变更步骤
 

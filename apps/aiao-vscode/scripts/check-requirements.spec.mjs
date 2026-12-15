@@ -37,8 +37,72 @@ test('aiao-io/rxdb 的文件链接必须钉 40 位提交 SHA；仓库首页、is
     ].join('\n')
   });
   assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
-    'docs/a.md: aiao-io/rxdb 链接没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/requirements/README.md',
-    'docs/a.md: aiao-io/rxdb 链接没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/tree/3e75ddd35/requirements'
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/requirements/README.md',
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/tree/3e75ddd35/requirements'
+  ]);
+});
+
+// 只认行内链接时，引用式定义、尖括号自动链接、裸 URL、raw.githubusercontent.com、大小写变体和不带路径的
+// tree/<ref> 都能绕过。全文扫描指向 aiao-io/rxdb 的 URL，不区分大小写，不限写法。
+test('指向 aiao-io/rxdb 的文件引用不论写法都要钉 SHA', async () => {
+  const urls = [
+    'https://github.com/aiao-io/rxdb/blob/main/a.md',
+    'https://github.com/aiao-io/rxdb/raw/main/a.md',
+    'https://github.com/aiao-io/rxdb/tree/main/docs',
+    'https://raw.githubusercontent.com/aiao-io/rxdb/main/a.md',
+    'https://github.com/Aiao-io/RxDB/blob/main/a.md',
+    'https://github.com/aiao-io/rxdb/tree/main',
+    'http://www.github.com/aiao-io/rxdb/blob/v1.0.0/a.md'
+  ];
+  const root = await fixture({
+    'docs/a.md': [
+      `[r]: ${urls[0]}`,
+      `<${urls[1]}>`,
+      `裸链接 ${urls[2]}。`,
+      `[raw](${urls[3]})`,
+      `[大小写](${urls[4]})`,
+      `[无路径](${urls[5]})`,
+      `代码里也算：\`${urls[6]}\``
+    ].join('\n')
+  });
+  assert.deepEqual(
+    await checkRequirementLinks(root, ['docs']),
+    urls.map(url => `docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → ${url}`)
+  );
+});
+
+test('钉了登记 SHA 的各种写法都通过；非文件引用只放行仓库根、pull、issues、commit/<40 位 SHA>', async () => {
+  const root = await fixture({
+    'docs/a.md': [
+      `[r]: https://github.com/aiao-io/rxdb/blob/${SHA}/a.md`,
+      `<https://raw.githubusercontent.com/aiao-io/rxdb/${SHA}/a.md>`,
+      `https://github.com/aiao-io/rxdb/tree/${SHA}`,
+      'https://github.com/aiao-io/rxdb https://github.com/aiao-io/rxdb/ https://github.com/aiao-io/rxdb#readme',
+      'https://github.com/aiao-io/rxdb/pull/12 https://github.com/aiao-io/rxdb/issues/3#issuecomment-1',
+      `https://github.com/aiao-io/rxdb/commit/${SHA}`,
+      '别的仓库不管：https://github.com/aiao-io/rxdb-tools/blob/main/a.md',
+      'https://github.com/aiao-io/rxdb/commit/3e75ddd35',
+      'https://github.com/aiao-io/rxdb/releases/tag/v1',
+      'https://github.com/aiao-io/rxdb/pulls'
+    ].join('\n')
+  });
+  const form = '不是文件引用，也不在放行的写法里（仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）';
+  assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
+    `docs/a.md: aiao-io/rxdb 链接${form} → https://github.com/aiao-io/rxdb/commit/3e75ddd35`,
+    `docs/a.md: aiao-io/rxdb 链接${form} → https://github.com/aiao-io/rxdb/releases/tag/v1`,
+    `docs/a.md: aiao-io/rxdb 链接${form} → https://github.com/aiao-io/rxdb/pulls`
+  ]);
+});
+
+test('模板里带占位符的 rxdb 链接跳过可达性，但 SHA 检查不跳过', async () => {
+  const root = await fixture({
+    'docs/x.template.md': [
+      `[钉住](https://github.com/aiao-io/rxdb/blob/${SHA}/stories/<domain>/XXX.md)`,
+      '[占位 SHA](https://github.com/aiao-io/rxdb/blob/<sha>/a.md)'
+    ].join('\n')
+  });
+  assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
+    'docs/x.template.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/<sha>/a.md'
   ]);
 });
 
@@ -53,7 +117,7 @@ test('钉了 40 位 SHA 但不在登记名单里也报错', async () => {
   const other = '0123456789abcdef0123456789abcdef01234567';
   const root = await fixture({ 'docs/a.md': `[别的提交](https://github.com/aiao-io/rxdb/blob/${other}/README.md)` });
   assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
-    `docs/a.md: aiao-io/rxdb 链接钉的提交不在登记名单里 → https://github.com/aiao-io/rxdb/blob/${other}/README.md`
+    `docs/a.md: aiao-io/rxdb 文件引用钉的提交不在登记名单里 → https://github.com/aiao-io/rxdb/blob/${other}/README.md`
   ]);
 });
 

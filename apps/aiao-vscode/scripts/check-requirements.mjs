@@ -2,11 +2,14 @@
 //
 // 本仓库的故事（US-404～US-413，从 aiao-io/rxdb 迁来时的编号）还没有改成 <APP>-US-XXX 的 frontmatter 结构，
 // 兄弟仓库那套完整的故事门禁（YAML、AC 编号、依赖、派生视图）套不上，这里只守两条能机械判定的规则：
-//   1. 相对链接的目标必须存在（文件或目录；锚点不核对）；
-//   2. 指向 aiao-io/rxdb 文件的链接（blob / tree / raw）必须钉 40 位提交 SHA，而且这个 SHA 在 PINNED_RXDB_COMMITS
-//      登记过：分支名与短 SHA 会随上游漂移，随手换一个提交也没人核对过它的内容。路径不核实（离线拿不到 rxdb 的文件树）。
-// `*.template.md` 是模板：链接里带占位符（`<…>`、`XXX`、`*`、`...`）的不当真，其余相对链接按模板复制到的目录解析
-// （TEMPLATE_DESTINATIONS），照模板新建的文件落地后才不是死链。
+//   1. 相对链接的目标必须存在（文件或目录；锚点不核对；代码块与行内代码里的不算）；
+//   2. 全文（含代码块，不区分大小写，不限写法：行内链接、引用式定义、尖括号自动链接、裸 URL）里指向 aiao-io/rxdb 的 URL：
+//      - 文件引用必须钉 40 位提交 SHA，而且这个 SHA 在 PINNED_RXDB_COMMITS 登记过——分支名与短 SHA 会随上游漂移，
+//        随手换一个提交也没人核对过它的内容。文件引用指 github.com 的 blob / tree / raw（tree/<ref> 不带路径也算）
+//        与 raw.githubusercontent.com。路径不核实（离线拿不到 rxdb 的文件树）。
+//      - 非文件引用只放行仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>；其它写法一律报错，不猜。
+// `*.template.md` 是模板：相对链接里带占位符（`<…>`、`XXX`、`*`、`...`）的跳过可达性检查，其余相对链接按模板复制到的
+// 目录解析（TEMPLATE_DESTINATIONS），照模板新建的文件落地后才不是死链。rxdb 链接的 SHA 检查对模板一样生效。
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,9 +33,38 @@ const TEMPLATE_DESTINATIONS = {
 };
 
 const LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-const RXDB_FILE = /^https:\/\/github\.com\/aiao-io\/rxdb\/(?:blob|tree|raw)\/([^/]+)\//;
+/**
+ * 指向 aiao-io/rxdb 的 URL（协议可省）：止于空白、括号、方括号、引号、反引号与全角标点；模板占位符 `<…>` 算在 URL 里，
+ * 所以尖括号自动链接的收尾 `>` 不会被吞进去。仓库名后面紧跟字母、数字、`.`、`-` 的是别的仓库（如 rxdb-tools）。
+ */
+const RXDB_URL =
+  /(?:https?:\/\/)?(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(?![\w.-])(?:<[^<>\s]*>|[^\s<>()[\]"'`\u3000-\u303f\uff00-\uffef])*/gi;
+const RXDB_PARTS = /^(?:https?:\/\/)?(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(.*)$/i;
+const FILE_ROUTE = /^\/(?:blob|tree|raw)\/([^/?#]*)/i;
+/** 放行的非文件引用：仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>（后面可带子路径、锚点、查询）。 */
+const ALLOWED_ROUTES = [
+  /^\/?(?:[#?].*)?$/,
+  /^\/(?:pull|issues)\/\d+(?:[/#?].*)?$/i,
+  /^\/commit\/[0-9a-f]{40}(?:[/#?].*)?$/
+];
 const PINNED = /^[0-9a-f]{40}$/;
 const PLACEHOLDER = /<[^>]*>|XXX|\*|^\.\.\.$/;
+
+/**
+ * 检查一个指向 aiao-io/rxdb 的 URL。
+ * @returns {string | undefined} 违规原因，通过时为 undefined
+ */
+function rxdbViolation(url) {
+  const [, host, rest] = RXDB_PARTS.exec(url);
+  const file = host.toLowerCase() === 'raw.githubusercontent.com' ? /^\/([^/?#]*)/.exec(rest) : FILE_ROUTE.exec(rest);
+  if (!file) {
+    if (host.toLowerCase() === 'github.com' && ALLOWED_ROUTES.some(route => route.test(rest))) return undefined;
+    return '链接不是文件引用，也不在放行的写法里（仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）';
+  }
+  if (!PINNED.test(file[1])) return '文件引用没有钉 40 位提交 SHA';
+  if (!PINNED_RXDB_COMMITS.includes(file[1])) return '文件引用钉的提交不在登记名单里';
+  return undefined;
+}
 
 /** 去掉围栏代码块与行内代码，里面的 `[x](y)` 只是示例。 */
 const stripCode = text => text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '').replace(/`[^`\n]*`/g, '');
@@ -68,16 +100,14 @@ export async function checkRequirementLinks(root, roots) {
     for (const file of (await markdownFiles(join(root, directory))).sort()) {
       const name = relative(root, file);
       const template = file.endsWith('.template.md');
-      for (const [, target] of stripCode(await readFile(file, 'utf8')).matchAll(LINK)) {
-        if (target.startsWith('#') || /^mailto:/i.test(target)) continue;
-        if (/^[a-z][a-z0-9+.-]*:/i.test(target)) {
-          const pinned = RXDB_FILE.exec(target);
-          if (pinned && !PINNED.test(pinned[1]))
-            errors.push(`${name}: aiao-io/rxdb 链接没有钉 40 位提交 SHA → ${target}`);
-          else if (pinned && !PINNED_RXDB_COMMITS.includes(pinned[1]))
-            errors.push(`${name}: aiao-io/rxdb 链接钉的提交不在登记名单里 → ${target}`);
-          continue;
-        }
+      const text = await readFile(file, 'utf8');
+      for (const [match] of text.matchAll(RXDB_URL)) {
+        const url = match.replace(/[.,;:!?]+$/, '');
+        const violation = rxdbViolation(url);
+        if (violation) errors.push(`${name}: aiao-io/rxdb ${violation} → ${url}`);
+      }
+      for (const [, target] of stripCode(text).matchAll(LINK)) {
+        if (target.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
         if (template && PLACEHOLDER.test(target)) continue;
         const path = decodeURI(target.split('#')[0]);
         const destination = template ? TEMPLATE_DESTINATIONS[basename(file)] : undefined;
