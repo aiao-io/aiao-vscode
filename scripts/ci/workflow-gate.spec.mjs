@@ -44,6 +44,40 @@ test('漏加的 job、多余的 needs、缺 if: always() 与改名都报出来',
   ]);
 });
 
+// 逐行正则会漏掉的合法写法：行尾注释、带引号的键、flow style、前一行顶格注释。漏掉一个 job，审计就会误报通过。
+test('行尾注释、带引号的键、flow style 与顶格注释后的 job 都算进来', () => {
+  const yaml = workflow(
+    [
+      '  main: # 主检查',
+      '    runs-on: ubuntu-26.04',
+      "  'quoted':",
+      '    runs-on: ubuntu-26.04',
+      '  "double": { runs-on: ubuntu-26.04 }',
+      '# 顶格注释',
+      '  after-comment:',
+      '    runs-on: ubuntu-26.04',
+      '  gate:',
+      '    name: gate',
+      '    needs: [main]',
+      '    if: always()'
+    ].join('\n')
+  );
+  assert.deepEqual(checkGateJob(yaml), ['gate 的 needs 缺少 job：quoted、double、after-comment']);
+});
+
+test('needs 写成块列表也能读', () => {
+  const yaml = workflow(
+    ['  main: {}', '  gate:', '    name: gate', '    needs:', '      - main', '    if: always()'].join('\n')
+  );
+  assert.deepEqual(checkGateJob(yaml), []);
+});
+
+test('解析失败或结构不对直接抛错，不报通过（fail closed）', () => {
+  assert.throws(() => checkGateJob('jobs: [\n'), /YAML/);
+  assert.throws(() => checkGateJob('name: CI\n'), /jobs/);
+  assert.throws(() => checkGateJob(workflow('  gate:\n    name: gate\n    needs: main\n    if: always()')), /needs/);
+});
+
 test('没有 gate job 直接报错', () => {
   assert.deepEqual(checkGateJob(workflow('  main:\n    runs-on: ubuntu-26.04')), ['ci.yml 没有 gate job']);
 });
