@@ -181,6 +181,68 @@ test.describe('浏览器开发工作台：aiao-vscode 应用', () => {
   test('布局按项目保存：切换项目与直接打开都按原样还原', async ({ page }) => {
     await runLayoutCase(page, expect);
   });
+  // Chromium 把 drop 派给最后一次 dragover 命中的节点。资源管理器每次渲染若整体替换区块标题 / 正文节点，
+  // 在最后一次 dragover 与 drop 之间来一次会话更新（预览编译完成、Git 刷新、切换活动文件都会触发），
+  // drop 就落在已脱离 DOM 的旧节点上：视图移不动，落点的 drop 高亮一直残留（main 上 run 49463889957 的偶发失败）。
+  test('拖放途中资源管理器重新渲染，视图照样落到侧栏、高亮清掉', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto('/?workbench-verify');
+    const root = page.getByRole('region', { name: '浏览器开发工作台', exact: true });
+    await root.getByRole('button', { name: '应用程序菜单', exact: true }).click();
+    await root.getByRole('menuitem', { name: '新建项目', exact: true }).click();
+    await page.getByRole('textbox', { name: '项目名称', exact: true }).fill('拖放途中重渲染');
+    await page.getByRole('dialog').locator('input[name="template"][value="vanilla"]').check();
+    await page.getByRole('dialog').getByRole('button', { name: '创建项目', exact: true }).click();
+    await expect(root.locator('[data-slot="workspace-label"]')).toHaveText('拖放途中重渲染', { timeout: 30000 });
+    await expect(root.locator('[data-slot="save-status"]')).toContainText('已保存');
+    await page.waitForFunction(() => 'workbench' in window);
+    const drag = async (source: Locator, target: Locator, rerenderBeforeDrop = false): Promise<void> => {
+      const from = await source.boundingBox();
+      const to = await target.boundingBox();
+      if (!from || !to) throw new Error('视图拖放目标不可见');
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 6, { steps: 4 });
+      await page.mouse.move(to.x + to.width / 3, to.y + to.height / 3, { steps: 24 });
+      await page.mouse.move(to.x + to.width / 3 + 1, to.y + to.height / 3, { steps: 2 });
+      // 松手时 Chromium 先发最后一次 dragover 再发 drop：在那次 dragover 之后排一个任务切换活动文件，
+      // 会话更新触发资源管理器渲染，正好落在 dragover 与 drop 之间
+      if (rerenderBeforeDrop)
+        await page.evaluate(() => {
+          const target = window as unknown as {
+            workbench: { session: { state: { activePath: string | null }; select(path: string): void } };
+          };
+          document.addEventListener(
+            'dragover',
+            () => {
+              const channel = new MessageChannel();
+              channel.port1.onmessage = () => {
+                const session = target.workbench.session;
+                session.select(session.state.activePath === 'src/main.ts' ? 'src/label.ts' : 'src/main.ts');
+              };
+              channel.port2.postMessage(0);
+            },
+            { capture: true, once: true }
+          );
+        });
+      await page.mouse.up();
+    };
+    await root.locator('.wb-title-actions [data-action="panel"]').click();
+    await root.locator('.wb-side-actions[data-view="explorer"] [data-action="more-actions"]').click();
+    await root.locator('[data-menu-id="toggle-open-editors"]').click();
+    const heading = root.locator('.wb-view-heading[data-view-header="workspace"]');
+    const movedTab = root.locator('.wb-dock-tab[data-panel="workspace"]');
+    await drag(heading, root.locator('.wb-dock-tab[data-panel="terminal"]'));
+    await expect(movedTab).toBeVisible();
+    await movedTab.click();
+    await drag(movedTab, root.locator('.wb-view-heading[data-view-header="open-editors"]'), true);
+    await expect(heading).toBeVisible();
+    await expect(movedTab).toHaveCount(0);
+    await expect(root.locator('.dv-drop-target')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test('视图区块双向拖动，跨项目和刷新后保留归属', async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -229,11 +291,6 @@ test.describe('浏览器开发工作台：aiao-vscode 应用', () => {
     await expect(root.locator('[data-log="output"]')).toContainText('已打开 视图布局一');
     await page.reload();
     await expect(movedTab).toBeVisible({ timeout: 30000 });
-    // 刷新后项目还在启动：预览编译与 Git 状态读取完成时会重排工作台（预览 iframe 换新、文件树加 Git 标记）。
-    // main 上 run 49463889957 那次，下面的拖放恰好与这段启动收尾重叠（主线程卡顿 250ms），HTML5 drop 没送到目标，
-    // 落点的 drop overlay 一直留着，视图没回到侧栏。拖放只在启动收尾之后进行：等预览 r1 就绪、状态栏不再「更新预览中」。
-    await expect(root.locator('.wb-preview-version')).toHaveText('r1', { timeout: 30000 });
-    await expect(root.locator('[data-slot="save-status"]')).toHaveText('已保存在此浏览器');
     await movedTab.click();
     await expect(movedTab.locator('..')).toHaveClass(/dv-active-tab/);
     await expect(workspace.locator('[data-tree-path="src/main.ts"]')).toBeVisible();
