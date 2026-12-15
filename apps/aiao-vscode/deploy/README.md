@@ -37,8 +37,8 @@ Nx 运行生产构建、发布脚本测试、Functions 和本地 Pages 路由验
 3. **注入同一个 OAuth App 的配置**，在仓库根进入本目录执行：
    ```bash
    cd apps/aiao-vscode/deploy
-   pnpm dlx wrangler pages secret put GITHUB_CLIENT_ID --project-name aiao-vscode
-   pnpm dlx wrangler pages secret put GITHUB_CLIENT_SECRET --project-name aiao-vscode
+   pnpm exec wrangler pages secret put GITHUB_CLIENT_ID --project-name aiao-vscode
+   pnpm exec wrangler pages secret put GITHUB_CLIENT_SECRET --project-name aiao-vscode
    ```
    前端发起 OAuth 时从同源 `GET /api/github-token` 读取公开 Client ID；Client secret 始终留在服务端。
    无需修改前端代码或 `PENDING_GITHUB_CLIENT_ID` 常量；缺失配置时登录入口会显示错误。
@@ -53,7 +53,7 @@ Nx 运行生产构建、发布脚本测试、Functions 和本地 Pages 路由验
 pnpm nx build aiao-vscode
 cd apps/aiao-vscode/deploy
 cp .dev.vars.example .dev.vars   # 填入真实值
-pnpm dlx wrangler pages dev --port 8788
+pnpm exec wrangler pages dev --port 8788
 ```
 
 为本地使用的 OAuth App 配置 Homepage URL `http://localhost:8788/`、
@@ -78,13 +78,15 @@ Authorization callback URL `http://localhost:8788/redirect`，并从 `http://loc
   应 302 回同域 `/github-callback`；完整 OAuth 走查在工作台登录入口进行。
 - 完整登录成功后，授权弹窗应自动关闭，原工作台更新登录状态；失败时保留回调页显示错误。
   工作台启用 `COOP: same-origin`，跨域授权后 `window.opener` 可能为空，回调关闭不能依赖它。
-- 桌面登录发布顺序：先发布 `aiao-desktop`（含 `/github-oauth-return.html`），再发布 `aiao-vscode` 的静态站点和 Functions。复用已有 OAuth App 和 `/redirect`，无需新增回调或凭据。发布后刷新桌面，分别在 `desktop.aiao.io` 和 `aiao-desktop.pages.dev` 用测试账号验证授权、拒绝与重开恢复；发布前运行 `pnpm nx run aiao-desktop-e2e:e2e-aiao-code-files`。
+- 桌面登录发布顺序：先发布 `aiao-desktop`（含 `/github-oauth-return.html`），再发布 `aiao-vscode` 的静态站点和 Functions。复用已有 OAuth App 和 `/redirect`，无需新增回调或凭据。发布后刷新桌面，分别在 `desktop.aiao.io` 和 `aiao-desktop.pages.dev` 用测试账号验证授权、拒绝与重开恢复；发布前先在本仓库根 `pnpm nx run aiao-vscode:build`，再在并列检出的 aiao-desktop 仓库根运行 `AIAO_VSCODE_DIST="$PWD/../aiao-vscode/apps/aiao-vscode/dist/browser" pnpm nx run aiao-desktop-e2e:e2e-aiao-code-files`（两个检出放在同一父目录下；`AIAO_VSCODE_DIST` 必须给 aiao-vscode 构建产物的路径，未设置时该组直接失败）。
 - 线上升级需额外验证已有 Service Worker 的浏览器：刷新桌面再重开 Aiao Code，联网入口应走网络，不能继续加载旧工作台。已打开的工作台不会被强制刷新；不要求清除站点数据。
 - 跨域隔离响应头（COOP / COEP）与 Service Worker 是工作台自身要求，配置见应用 README 的部署小节。
 - 集成到 Aiao Desktop（US-410）：入口还要带 `Cross-Origin-Resource-Policy: cross-origin`，`verify-pages-routing` 会检查它恰好一个值
-  （`_headers` 里同一响应头写两次会被 Pages 用逗号拼成无效值）。发布后在仓库根跑桌面的线上验收
+  （`_headers` 里同一响应头写两次会被 Pages 用逗号拼成无效值）。发布后在 aiao-desktop 仓库根跑桌面的线上验收
   `pnpm nx run aiao-desktop-e2e:verify-aiao-code`（要外网）：从桌面打开工作台、新建项目、跑终端、最小化还原与重开。
-  发布前可先用本地产物跑同一个脚本：`pnpm nx run aiao-desktop-e2e:verify-aiao-code --vscode-dist=../../../apps/aiao-vscode/dist/browser`。
+  发布前可先用本地产物跑同一个脚本：两个检出并列，先在本仓库根 `pnpm nx run aiao-vscode:build`，再在 aiao-desktop 仓库根执行
+  `pnpm nx run aiao-desktop-e2e:verify-aiao-code --vscode-dist="$PWD/../aiao-vscode/apps/aiao-vscode/dist/browser"`（用绝对路径：
+  该目标在 `apps/e2e` 下运行，相对路径按那里解析）。
 
 ## vivari 运行时宿主
 
@@ -93,7 +95,7 @@ vivari 跑在独占一个源的宿主页里（原因见应用 README 的[运行�
 
 首次部署：
 
-1. 新建项目：`pnpm dlx wrangler@4.158.0 pages project create aiao-vscode-vivari --production-branch main`。
+1. 新建项目：`pnpm exec wrangler pages project create aiao-vscode-vivari --production-branch main`。
 2. 在 Pages 面板给项目绑定自定义域名 `vscode-vivari.aiao.io`。不开 Web Analytics：它会往宿主页注入脚本。
 
 每次部署（在仓库根执行；部署那步进 `apps/aiao-vscode`，那里没有 wrangler.toml，wrangler 只认命令行给的目录。
@@ -102,7 +104,7 @@ vivari 跑在独占一个源的宿主页里（原因见应用 README 的[运行�
 ```bash
 pnpm nx run aiao-vscode:runtime-hosts
 cd apps/aiao-vscode
-pnpm dlx wrangler@4.158.0 pages deploy runtime-hosts/dist/vivari --project-name aiao-vscode-vivari --branch main
+pnpm exec wrangler pages deploy runtime-hosts/dist/vivari --project-name aiao-vscode-vivari --branch main
 ```
 
 产物里的 `_headers`、`_redirects` 由构建按部署配置生成：全站 COOP / COEP / CORP 与 `frame-ancestors 'self' https://vscode.aiao.io`，

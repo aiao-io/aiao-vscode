@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
 import { isTikzResource } from '../src/workbench/extensions/markdown-resource-origin.ts';
+import { assertNgswControls, verifyOptions } from './verify-options.mjs';
 
-const url = process.argv.find(value => value.startsWith('--url='))?.slice('--url='.length) ?? 'http://localhost:4320/';
-const directory = resolve(import.meta.dirname, '../benchmarks');
+const { url, reportDirectory: directory, expectNgsw } = verifyOptions();
 const report = {
   format: 'aiao.workbench.markdown-extension',
   version: 1,
@@ -111,6 +111,8 @@ try {
   report.browser = browser.version();
   await page.goto(url);
   await expect(root).toBeVisible({ timeout: 30000 });
+  // 生产构建：先等 ngsw 控制工作台，之后第一次打开的 webview 页也由 ngsw 控制，正是 webview-pre-patch 修的那条路径
+  if (expectNgsw) check(`workbench-controlled-by-ngsw:${await assertNgswControls(page, url)}`);
   await createProject('Markdown Extension 验收');
   await open('README.md');
   const long = Array.from({ length: 90 }, (_, index) => `## 章节 ${index}\n\n第 ${index} 章，滚动同步测试。\n`).join(
@@ -157,7 +159,10 @@ try {
   await expect.poll(() => preview().evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await settlePreview();
   await preview().evaluate(() => window.scrollTo(0, 0));
-  await expect.poll(() => root.locator('[data-editor-path="README.md"] .line-numbers').first().textContent()).toBe('1');
+  // Monaco 复用行号节点，DOM 顺序不等于行序（Linux CI 上首个节点是第 3 行而视口在顶部）：取已渲染行号的最小值
+  const topLine = async () =>
+    Math.min(...(await root.locator('[data-editor-path="README.md"] .line-numbers').allTextContents()).map(Number));
+  await expect.poll(topLine).toBe(1);
   await expect(source('README.md')).toBeFocused();
   await page.waitForTimeout(550);
   check('monaco-bidirectional-scroll-keeps-focus');

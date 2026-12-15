@@ -14,16 +14,16 @@ Git 重开与普通构建的实测入口和证据由 US-404 统一维护。固�
 
 ## 仓库现在有什么
 
-| 能力              | 核对依据                                                                                                                                                             | 能复用什么 / 还缺什么                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 三框架编辑器      | [US-402](../../../../requirements/stories/ui/US-402-code-editor.md)、[`findLanguageByName` / `SUPPORT_LANGUAGES`](../../../../packages/code-editor/src/languages.ts) | 文本编辑、语言支持与主题；不包含项目文件系统、编译器或运行器         |
-| 浏览器 Git + OPFS | [`GitWorkbenchRuntime`](../../../../apps/aiao-vscode/src/workbench/git/git-runtime.ts)                                                                               | 固定 JSPI 的工作区内核；导入导出、异常恢复和多 Worker 行为有独立验收 |
-| OPFS 文件管理     | [`OpfsStorageFilesystem`](../../../../packages/rxdb-plugin-storage/src/filesystem/opfs-filesystem.ts)                                                                | 可借鉴目录与流式文件处理；storage 的窄接口不能直接当 Git 的 Node fs  |
-| 代码文件预览      | [`OpfsFilePreview`](../../../../apps/dev-rxdb-react/src/app/pages/opfs/components/OpfsFilePreview.tsx)                                                               | 代码只读展示，不执行项目                                             |
-| 数据库实体历史    | [working-tree 包](../../../../packages/rxdb-plugin-working-tree/README.md)                                                                                           | 管 adapter 写入的实体变更，不管理 Git objects / refs / index         |
+| 能力              | 核对依据                                                                                                                                                                                                                                                                                                 | 能复用什么 / 还缺什么                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 三框架编辑器      | [US-402](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/stories/ui/US-402-code-editor.md)、[`findLanguageByName` / `SUPPORT_LANGUAGES`](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/packages/code-editor/src/languages.ts) | 文本编辑、语言支持与主题；不包含项目文件系统、编译器或运行器         |
+| 浏览器 Git + OPFS | [`GitWorkbenchRuntime`](../../../../apps/aiao-vscode/src/workbench/git/git-runtime.ts)                                                                                                                                                                                                                   | 固定 JSPI 的工作区内核；导入导出、异常恢复和多 Worker 行为有独立验收 |
+| OPFS 文件管理     | [`OpfsStorageFilesystem`](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/packages/rxdb-plugin-storage/src/filesystem/opfs-filesystem.ts)                                                                                                                                  | 可借鉴目录与流式文件处理；storage 的窄接口不能直接当 Git 的 Node fs  |
+| 代码文件预览      | [`OpfsFilePreview`](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/apps/dev-rxdb-react/src/app/pages/opfs/components/OpfsFilePreview.tsx)                                                                                                                                 | 代码只读展示，不执行项目                                             |
+| 数据库实体历史    | [working-tree 包](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/packages/rxdb-plugin-working-tree/README.md)                                                                                                                                                             | 管 adapter 写入的实体变更，不管理 Git objects / refs / index         |
 
 复验方式：阅读上述符号；`pnpm nx show projects --json` 可核对存在 aiao-vscode 应用项目。
-Git 原型的已知限制与选型依据以 [Git + OPFS 研究](../../../../requirements/domain-research/browser-git-opfs.md)为准。
+Git 原型的已知限制与选型依据以 [Git + OPFS 研究](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research/browser-git-opfs.md)为准。
 
 ## 官方实现分别证明了什么
 
@@ -141,8 +141,8 @@ Angular 浏览器 JIT 的可用性由本项目固定版本探针与导出 AOT �
 ## 参考
 
 - [US-404：范围、阶段与验收](US-404-browser-development-workbench.md)
-- [AI 原生开发环境候选](../../../../requirements/domain-research/ai-native-builder.md)；本故事只承接手工开发工作台切片
-- [Git + OPFS 技术研究](../../../../requirements/domain-research/browser-git-opfs.md)
+- [AI 原生开发环境候选](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research/ai-native-builder.md)；本故事只承接手工开发工作台切片
+- [Git + OPFS 技术研究](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research/browser-git-opfs.md)
 - [Vue REPL](https://github.com/vuejs/repl)
 - [WebContainer 浏览器支持](https://webcontainers.io/guides/browser-support)
 - [Sandpack client](https://sandpack.codesandbox.io/docs/advanced-usage/client)

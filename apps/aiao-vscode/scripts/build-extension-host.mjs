@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { patchWebviewPre } from './webview-pre-patch.mjs';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(join(appRoot, 'package.json'));
@@ -135,10 +136,19 @@ export async function buildExtensionHost(output) {
       }
     ]
   });
+  let webviewPages = 0;
   for (const [source, target] of nativeAssets) {
     await mkdir(dirname(target), { recursive: true });
-    await copyFile(source, target);
+    if (source.endsWith('/webview/browser/pre/index.html')) {
+      await writeFile(target, patchWebviewPre(await readFile(source, 'utf8')));
+      webviewPages++;
+    } else await copyFile(source, target);
   }
+  // 补丁必须落到唯一的 webview 页上：路径一变就静默原样拷贝，生产构建的 Markdown 预览会退回 ngsw 竞态
+  if (webviewPages !== 1)
+    throw new Error(
+      `应恰好给 1 个 webview/browser/pre/index.html 打补丁，实际 ${webviewPages} 个；monaco-vscode-api 的资源布局变了`
+    );
   const html = join(outdir, 'index.html');
   await writeFile(
     html,

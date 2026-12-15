@@ -120,8 +120,8 @@ owner 已授权把工作台升为 `aiao-vscode` 应用实现本故事，不再�
 
 - 应用使用 `dockview-core` 的原生面板、左侧 edge group、标签拖拽和分割尺寸；编辑器与预览使用 `renderer: always` 保留 DOM。图标、样式和字体使用自托管官方 Codicons 资源，许可证随构建分发。
 
-- 依赖已交付的 [US-402](../../../../requirements/stories/ui/US-402-code-editor.md)。Git 原型需按
-  [现有研究](../../../../requirements/domain-research/browser-git-opfs.md)补齐产品契约，不能把数据库 working-tree 当真实 Git。
+- 依赖已交付的 [US-402](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/stories/ui/US-402-code-editor.md)。Git 原型需按
+  [现有研究](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research/browser-git-opfs.md)补齐产品契约，不能把数据库 working-tree 当真实 Git。
 - Git Worker 独占项目文件，编辑器通过命令保存；编译 Worker 只消费带 `projectId / revision` 的不可变快照。
   编译输出与依赖缓存不写回工作树；RxDB 保存项目目录与会话设置，不虚构跨 OPFS / DB 的原子事务。
 - 推荐受控编译路线，具体转译器和模块实现由 A 的证据确定。Angular JIT 已由固定模板和普通 AOT 导出分别验证；
@@ -147,7 +147,7 @@ owner 已授权把工作台升为 `aiao-vscode` 应用实现本故事，不再�
 ## References
 
 - [技术可行性与官方源码](US-404-online-development-feasibility.md)
-- [US-402 代码编辑器组件](../../../../requirements/stories/ui/US-402-code-editor.md)
-- [Git + OPFS 技术研究](../../../../requirements/domain-research/browser-git-opfs.md)
-- [AI 原生开发环境候选](../../../../requirements/domain-research/ai-native-builder.md)
-- [epic-003 UI 与开发者工具](../../../../requirements/epics/epic-003-ui-developer-tools.md)
+- [US-402 代码编辑器组件](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/stories/ui/US-402-code-editor.md)
+- [Git + OPFS 技术研究](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research/browser-git-opfs.md)
+- [AI 原生开发环境候选](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research/ai-native-builder.md)
+- [epic-003 UI 与开发者工具](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/epics/epic-003-ui-developer-tools.md)

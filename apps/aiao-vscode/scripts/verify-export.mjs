@@ -7,8 +7,10 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
+import { verifyOptions } from './verify-options.mjs';
 
 const packageRoot = resolve(import.meta.dirname, '..');
+const { reportDirectory } = verifyOptions();
 const workspaceRoot = resolve(packageRoot, '../..');
 const temporaryRoot = await mkdtemp(join(tmpdir(), 'us404-clean-export-'));
 const updateLocks = process.argv.includes('--update-locks');
@@ -184,7 +186,8 @@ try {
     const source = `/** 由 aiao-vscode:verify-export --update-locks 生成的原生 pnpm 锁文件。 */\nexport const templateLocks: Readonly<Record<'vanilla' | 'react' | 'vue' | 'angular', string>> = ${JSON.stringify(locks, null, 2)};\n`;
     await writeFile(join(packageRoot, 'src/workbench/template-locks.ts'), source);
   }
-  const reportPath = join(packageRoot, 'benchmarks/browser-workbench-export-latest.json');
+  await mkdir(reportDirectory, { recursive: true });
+  const reportPath = join(reportDirectory, 'browser-workbench-export-latest.json');
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
   console.log(`Export verification report: ${reportPath}`);
   if (keepOutput) console.log(`Exported projects: ${temporaryRoot}`);

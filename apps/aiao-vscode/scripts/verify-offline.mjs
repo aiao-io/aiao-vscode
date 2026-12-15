@@ -3,10 +3,11 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { verifyOptions } from './verify-options.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const servedDirectory = join(root, 'dist/browser');
-const reportDirectory = resolve(root, process.env['AIAO_VSCODE_OFFLINE_REPORT_DIR'] ?? 'benchmarks');
+const { reportDirectory } = verifyOptions();
 const workbenchUrl = '/?workbench-verify=1';
 const mime = {
   '.html': 'text/html',

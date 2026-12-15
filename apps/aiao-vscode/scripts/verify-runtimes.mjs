@@ -1,7 +1,7 @@
 // US-409 运行时对比基准：按「运行方式 × 内置模板」逐格测耗时、改动生效延迟、内存与下载量，写入 benchmarks/。
 // 用法：node scripts/verify-runtimes.mjs [--url=http://localhost:4320/ | --production]
 //        [--runtimes=esbuild-wasm,webcontainer,vivari,nodepod] [--templates=vanilla,react,vue,angular] [--repeat=3]
-//        [--channel=chrome] [--out=benchmarks/browser-workbench-runtimes.json]
+//        [--channel=chrome] [--out=<报告文件> | --out-dir=<报告目录>]（见 verify-options.mjs）
 // vivari、nodepod 需要运行时宿主服务：--production 时脚本自己起（要先构建 runtime-hosts），--url 时要求已在运行。
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -10,6 +10,7 @@ import { cpus, loadavg, platform } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { assertRuntimeHost, isHostedRuntime, runtimeHostFor, startRuntimeHost } from './runtime-host-server.mjs';
+import { failedCells, verifyOptions } from './verify-options.mjs';
 
 const argument = name => process.argv.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 const list = (name, fallback) => (argument(name) ?? fallback).split(',').filter(Boolean);
@@ -75,10 +76,18 @@ async function prepareHosts(url, hosted) {
 }
 
 const production = process.argv.includes('--production') ? await serveProduction() : undefined;
-const baseURL = production?.url ?? argument('url') ?? 'http://localhost:4320/';
+const options = verifyOptions();
+const baseURL = production?.url ?? options.url;
 const hosted = runtimes.filter(isHostedRuntime);
 const runtimeHost = hosted.length ? await prepareHosts(baseURL, hosted) : undefined;
-const output = resolve(import.meta.dirname, '..', argument('out') ?? 'benchmarks/browser-workbench-runtimes.json');
+const output =
+  argument('out') ?
+    resolve(import.meta.dirname, '..', argument('out'))
+  : join(
+      options.reportDirectory,
+      // 默认组合沿用原文件名；托管运行时（vivari / nodepod）等其它组合按运行方式分文件，与已签入的证据同名
+      argument('runtimes') ? `browser-workbench-runtimes-${runtimes.join('-')}.json` : 'browser-workbench-runtimes.json'
+    );
 const browser = await chromium.launch({
   headless: true,
   ...(channel ? { channel } : {}),
@@ -381,4 +390,10 @@ try {
   if (production) await new Promise(done => production.server.close(done));
   runtimeHost?.kill();
   console.table(report.summary);
+  const failed = failedCells(report.cells);
+  if (failed.length) {
+    for (const cell of failed)
+      console.error(`失败：${cell.runtime} × ${cell.template} 第 ${cell.round} 轮：${cell.errors.join('；')}`);
+    process.exitCode = 1;
+  }
 }

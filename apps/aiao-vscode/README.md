@@ -37,8 +37,8 @@ pnpm nx e2e aiao-vscode-e2e        # Playwright e2e：四模板编辑 / 运行 /
 `test-browser` 生成的 US-404 Git 报告位于 `dist/apps/aiao-vscode/benchmarks/browser-workbench-git-us404.json`，不会覆盖仓库中保留的验收快照。
 
 开发服务器与生产构建都需要 `assets` 目标先生成自托管资源（`public/browser-workbench-assets/`），Nx 已配置依赖。
-两者还依赖 `runtime-hosts` 目标构建[运行时宿主](#运行时宿主)；首次构建会从 vivari.run 下载并校验包管理器打包件（约 9 MB），
-下载失败或校验不符时构建明确失败。
+两者还依赖 `runtime-hosts` 目标构建[运行时宿主](#运行时宿主)；包管理器打包件（约 9.8 MB）按版本入库在 `vendor/vivari/<版本>/`，
+构建不联网，哈希或大小不符时明确失败。
 
 ## 目录结构
 
@@ -62,7 +62,7 @@ WASM 响应使用 `application/wasm`，JS 使用 `text/javascript`，CSS 使用 
 站点还必须返回 COOP / COEP 响应头（OPFS Git 与 JSPI WASM 依赖跨源隔离），本地 `serve` 与 e2e
 静态服务（`--coop-coep`）已内置，生产托管需自行配置等价响应头。
 
-工作台还是 [Aiao Desktop](../../aiao-desktop/README.md#接入集成应用) 的集成应用（[US-410](requirements/stories/US-410-desktop-embedding.md)）：
+工作台还是 [Aiao Desktop](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/README.md#接入集成应用) 的集成应用（[US-410](requirements/stories/US-410-desktop-embedding.md)）：
 `main.ts` 先用 `@aiao/orbit/client` 与桌面握手再启动 Angular，工作台挂载后报告就绪；直接访问时不握手，启动流程不变。
 桌面带 COEP，所以文档响应必须带 `Cross-Origin-Resource-Policy: cross-origin`（`public/_headers` 与本地 `serve` 已配置），
 否则浏览器直接拦下嵌入。嵌入时通过文件输入导入文件夹副本，不请求跨源目录句柄。GitHub 授权由支持回跳的桌面代开，完成后在原工作台登录；独立访问与 PAT 路径保持不变。
@@ -186,8 +186,11 @@ WebContainer 以外的运行时（[vivari](https://github.com/maitrungduc1410/vi
   - vivari：打包内核宿主页与预览容器页，把 `@vivari/core` 的 Worker 资源放到源根 `/assets/`、Service Worker 放到 `/sw.js`
     （去掉它放行 `/@fs/` 的一条规则：Angular 开发服务器的 Vite 客户端靠 `/@fs/` 导入 `env.mjs`，被放行成 404 就整体加载失败，
     保存后预览不刷新；规则写法变了构建会报错，见 `src/workbench/terminal/vivari-service-worker.ts`），
-    并下载 `/vendor/{npm,pnpm,yarn,corepack}-pack.bin`（按 SHA-256 钉死在 `scripts/build-runtime-hosts.mjs`，与 `@vivari/core` 版本绑定，
-    升级时要重新核对；下载缓存在 `node_modules/.cache/runtime-hosts/`）；
+    并放入 `/vendor/{npm,pnpm,yarn,corepack}-pack.bin` 与 `/vendor/sqlite/sqlite3.wasm`（与 `@vivari/core` 版本绑定，按 SHA-256 钉死在
+    `scripts/build-runtime-hosts.mjs`，文件入库在 `vendor/vivari/<版本>/`）。vivari.run 只提供不带版本号的地址（`/studio/vendor/<文件名>`），
+    上游一更新内容就变，所以不在构建时下载。升级 `@vivari/core` 时：从 `https://vivari.run/studio/vendor/<文件名>` 取新版本的打包件，
+    放进 `vendor/vivari/<新版本>/`，改 `VIVARI_VERSION` 与各文件的 `bytes` / `sha256`，删掉旧版本目录，再跑 `verify-terminal --runtime=vivari`
+    与 `verify-runtimes --runtimes=vivari` 确认；
   - Nodepod：打包宿主页，复制预览 Service Worker `/__sw__.js` 与进程 Worker `/__worker__.js`。它的 `sideEffects` 声明只列了源码路径，
     打包时要忽略这份声明，否则浏览器宿主的注册会被摇掉。
 - **服务** `pnpm nx run aiao-vscode:serve-runtime-hosts`（`serve` 已依赖）：按部署配置给每个本地宿主源起一个端口，带 COOP / COEP、
@@ -210,7 +213,11 @@ WebContainer 以外的运行时（[vivari](https://github.com/maitrungduc1410/vi
   按 `package.json` 重新解析，项目自己的锁文件不被读写，WASM 包的哈希也不会写进去（pnpm 会提示「A pnpm-lock.yaml file exists. The current
   configuration prohibits to read or write a lockfile」）。代价是冷装更慢（vite 模板约 3.5 → 8 秒，Angular + pnpm 约 25 秒）。
 - **已知问题**（对比结果见 [US-409](requirements/stories/US-409-browser-runtime-comparison.md)）：Nodepod 装得上 Angular 模板，但它报告的
-  Node 版本 v22.12.0 低于 Angular CLI 22 的要求，`ng serve` 拒绝启动。vivari 里 pnpm 运行脚本时每行输出出现两次（npm 不会）；
+  Node 版本 v22.12.0 低于 Angular CLI 22 的要求，`ng serve` 拒绝启动。vivari 1.4.0 自带 pnpm 11.28.9（WebContainer 是 8.15.6）：
+  pnpm 11 只认 `pnpm_config_*` 环境变量，所以宿主同时设 `pnpm_config_lockfile=false`（否则锁文件把 vivari 换好的 WASM 版 esbuild
+  换回原生包，`ng serve` 报 `Unsupported platform: linux wasm32 LE`）；它还默认 `strictDepBuilds`，Angular 模板因此带
+  `pnpm-workspace.yaml`，用 `allowBuilds` 声明 esbuild、lmdb、msgpackr-extract、@parcel/watcher 不跑构建脚本（`packages` 不能省，
+  pnpm 8 见到没有 `packages` 的工作区文件会报 `ERR_PNPM_INVALID_WORKSPACE_CONFIGURATION`）。vivari 里 pnpm 运行脚本时每行输出出现两次（npm 不会）；
   每次调用 pnpm 都会打印 `pnpm store-alias patch did NOT apply to …/bin/pnpm.cjs`，这是误报——补丁函数对启动器小文件 `bin/pnpm.cjs`
   告警，真正的实现 `dist/pnpm.cjs` 已经打上，可以忽略。
 
@@ -226,7 +233,7 @@ Dockview 的 MIT 声明与 Codicons 的图标 / 字体 CC BY 4.0、代码 MIT �
 所有任务通过 Nx 执行：
 
 ```sh
-pnpm nx test aiao-vscode --coverage
+pnpm nx run aiao-vscode:coverage   # 单测带覆盖率，行 / 分支 / 函数 / 语句低于 80% 即失败
 pnpm nx run aiao-vscode:verify-export
 pnpm nx run aiao-vscode:verify-offline
 pnpm nx serve aiao-vscode      # verify-* 需要一个运行中的应用
@@ -237,6 +244,9 @@ pnpm nx run aiao-vscode:verify-docking --url=http://127.0.0.1:4320/
 pnpm nx run aiao-vscode:verify-terminal --url=http://localhost:4320/
 pnpm nx run aiao-vscode:verify-runtimes --url=http://localhost:4320/
 ```
+
+地址与报告目录也可以用环境变量 `AIAO_VSCODE_VERIFY_URL`、`AIAO_VSCODE_REPORT_DIR` 给（见 `scripts/verify-options.mjs`）；
+`CI=true` 时必须给报告目录，免得报告悄悄写回已签入的 `benchmarks/`。
 
 `verify-export` 检查四类模板的仓外冻结锁安装、生产构建与 Chromium 交互；`verify-offline`
 检查正式构建首次访问的请求、安装后缓存和四种模板的断网重开；`verify-commands` 检查键盘和标签生命周期；`verify-scm` 检查

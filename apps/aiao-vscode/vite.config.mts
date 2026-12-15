@@ -6,10 +6,6 @@ export default defineConfig({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/aiao-vscode',
   plugins: [angular({ tsconfig: `${import.meta.dirname}/tsconfig.spec.json` })],
-  resolve: {
-    // @aiao/code-editor-angular 与 @aiao/rxdb-angular 没有发布型 exports，测试按 base paths 走源码
-    tsconfigPaths: true
-  },
   // 工作台的 OPFS Git 与 JSPI WASM 需要跨源隔离；基准浏览器用例与 vitest 的浏览器实例共用此服务
   server: {
     headers: {
@@ -25,7 +21,9 @@ export default defineConfig({
       reportsDirectory: '../../coverage/apps/aiao-vscode',
       reporter: ['text', 'json', 'json-summary', 'lcov'],
       include: ['src/app/**/*.ts', 'src/workbench/**/*.ts'],
-      exclude: ['src/**/*.spec.ts', 'src/workbench/tmp/**']
+      exclude: ['src/**/*.spec.ts', 'src/workbench/tmp/**'],
+      // TDD 门槛：任何一项低于 80% 即失败（拆分时为行 89.58 / 分支 81.89 / 函数 89.14 / 语句 92.75）
+      thresholds: { lines: 80, branches: 80, functions: 80, statements: 80 }
     },
     projects: [
       {

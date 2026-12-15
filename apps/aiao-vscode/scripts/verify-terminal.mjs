@@ -5,6 +5,7 @@ import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect as playwrightExpect } from 'playwright/test';
 import { assertRuntimeHost, isHostedRuntime, runtimeHostFor, startRuntimeHost } from './runtime-host-server.mjs';
+import { assertNgswControls, verifyOptions } from './verify-options.mjs';
 
 const expect = playwrightExpect.configure({ timeout: 30000 });
 
@@ -57,7 +58,9 @@ const argument = name => process.argv.find(value => value.startsWith(`--${name}=
 const runtime = argument('runtime');
 const templates = (argument('templates') ?? 'vanilla,react,vue,angular').split(',');
 const production = process.argv.includes('--production') ? await serveProduction() : undefined;
-const baseURL = new URL(production?.url ?? argument('url') ?? 'http://localhost:4320/');
+const options = verifyOptions();
+await mkdir(options.reportDirectory, { recursive: true });
+const baseURL = new URL(production?.url ?? options.url);
 if (runtime) baseURL.searchParams.set('runtime', runtime);
 const url = baseURL.href;
 const hosted = runtime !== undefined && isHostedRuntime(runtime);
@@ -65,7 +68,10 @@ const runtimeHost =
   !hosted ? undefined
   : production ? await startRuntimeHost()
   : await assertRuntimeHost(runtimeHostFor(runtime, url));
-const reportPath = resolve(import.meta.dirname, '..', argument('out') ?? 'benchmarks/browser-workbench-terminal.json');
+const reportPath =
+  argument('out') ?
+    resolve(import.meta.dirname, '..', argument('out'))
+  : join(options.reportDirectory, `browser-workbench-terminal${runtime ? `-${runtime}` : ''}.json`);
 const report = {
   format: 'aiao.workbench.terminal',
   version: 1,
@@ -177,7 +183,7 @@ async function attempt(name, action) {
     };
     report.failures.push(failure);
     console.log(`Failed: ${name}`);
-    await page.screenshot({ path: `/tmp/aiao-terminal-${name}.png` });
+    await page.screenshot({ path: join(options.reportDirectory, `browser-workbench-terminal-${name}.png`) });
     failure.recovery = await recoverShell();
   }
 }
@@ -203,6 +209,11 @@ try {
       )
     );
   assert.equal(await page.evaluate(() => crossOriginIsolated), true);
+  // 生产构建（--production 或 --expect-ngsw）：工作台页面必须由 ngsw 控制，托管运行时的 SW 不得顶掉它（US-409 AC#5）
+  if (production || options.expectNgsw) {
+    await assertNgswControls(page, url);
+    checked('workbench-controlled-by-ngsw');
+  }
   await createProject('Terminal verification');
   await root.locator('.wb-title-actions [data-action="terminal"]').click();
   await expect(terminal.locator('[data-terminal-status]')).toHaveText('运行中', { timeout: 120000 });
@@ -221,6 +232,10 @@ try {
         (await screen.locator(':scope > div').allTextContents()).some(line => line.trim() === 'AIAO_PNPM_OK')
       )
       .toBe(true);
+    // 记下运行时自带的 pnpm 版本：pnpm 11 起默认 strictDepBuilds，模板要显式声明 allowBuilds
+    const lines = (await screen.locator(':scope > div').allTextContents()).map(line => line.trim());
+    report.pnpmVersion = lines[lines.lastIndexOf('AIAO_PNPM_OK') - 1];
+    console.log(`pnpm --version: ${report.pnpmVersion}`);
   });
 
   await attempt('bidirectional-files-and-terminal-deletion', async () => {
@@ -252,7 +267,7 @@ try {
       "pnpm add is-odd@3.0.1 --ignore-scripts && node -e \"console.log('AIAO_PNPM_INSTALLED_'+require('is-odd')(3))\""
     );
     await expect(screen).toContainText('AIAO_PNPM_INSTALLED_true', { timeout: 120000 });
-    await page.screenshot({ path: '/tmp/aiao-terminal-installation.png' });
+    await page.screenshot({ path: join(options.reportDirectory, 'browser-workbench-terminal-installation.png') });
   });
 
   await attempt('server-preview-and-control-c', async () => {
@@ -264,7 +279,7 @@ try {
     await expect(preview.getByRole('heading', { name: 'AIAO_SERVER_OK', exact: true })).toBeVisible({
       timeout: 60000
     });
-    await page.screenshot({ path: '/tmp/aiao-terminal-verification.png' });
+    await page.screenshot({ path: join(options.reportDirectory, 'browser-workbench-terminal-verification.png') });
     await input.press('Control+c');
     // 中断后会重绘提示符，重绘期间输入会被行编辑器打乱光标；等新提示符出现再输入
     await expect.poll(async () => interruptedPrompt.test(await screen.innerText())).toBe(true);
@@ -329,7 +344,7 @@ try {
         serviceWorker: (await navigator.serviceWorker.getRegistration('/'))?.scope ?? null
       }));
       assert.deepEqual(host, { isolated: true, sharedArrayBuffer: 'function', serviceWorker: `${hostOrigin}/` });
-      if (production) {
+      if (production || options.expectNgsw) {
         const workbenchWorker = await page.evaluate(
           async () => (await navigator.serviceWorker.ready).active?.scriptURL ?? null
         );
@@ -386,7 +401,9 @@ try {
 } catch (cause) {
   report.failure = cause instanceof Error ? cause.message : String(cause);
   report.terminal = await screen.innerText().catch(() => terminal.locator('[data-terminal-status]').textContent());
-  await page.screenshot({ path: '/tmp/aiao-terminal-verification.png' }).catch(() => undefined);
+  await page
+    .screenshot({ path: join(options.reportDirectory, 'browser-workbench-terminal-verification.png') })
+    .catch(() => undefined);
   process.exitCode = 1;
 } finally {
   await mkdir(resolve(reportPath, '..'), { recursive: true });

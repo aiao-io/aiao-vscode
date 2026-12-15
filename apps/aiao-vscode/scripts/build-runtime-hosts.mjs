@@ -15,13 +15,15 @@ import { patchPreviewServiceWorker } from '../src/workbench/terminal/vivari-serv
 const packageRoot = resolve(import.meta.dirname, '..');
 const resolver = createRequire(join(packageRoot, 'package.json'));
 const outputRoot = resolve(process.argv[2] ?? join(packageRoot, 'runtime-hosts/dist'));
-const cache = join(packageRoot, 'node_modules/.cache/runtime-hosts');
 
 /** vendor 包与 @vivari/core 版本绑定：内核按这个版本的格式解包。 */
 const VIVARI_VERSION = '1.4.0';
-const VENDOR_BASE = 'https://vivari.run/studio/vendor/';
+/** 打包件的上游来源：vivari.run 只提供不带版本号的地址，上游一更新内容就变，所以按版本入库在 vendor/vivari/<版本>/。 */
+const VENDOR_ORIGIN = 'https://vivari.run/studio/vendor/';
+const VENDOR_DIR = join(packageRoot, 'vendor/vivari', VIVARI_VERSION);
 /**
- * vivari 运行包管理器时按 `/vendor/<name>` 取的打包件；npm 包里不带，来自 vivari.run，按 SHA-256 钉死。
+ * vivari 运行包管理器时按 `/vendor/<name>` 取的打包件；npm 包里不带，按 SHA-256 钉死，从仓库里的 VENDOR_DIR 读取，
+ * 构建不联网。升级步骤见 apps/aiao-vscode/README.md 的「运行时宿主」。
  * sqlite3.wasm 是内核 node:sqlite 引擎（pnpm 11 的 store 索引需要），内核默认从源根 `/vendor/sqlite/sqlite3.wasm` 取。
  * tsgo-pack.bin 只在运行 tsgo 时才取，内置模板用不到，不下载。
  */
@@ -43,29 +45,13 @@ const VENDOR_PACKS = [
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
-/** 本地缓存里的 vendor 包；缓存只认钉死的哈希，内容不符就当作没有。 */
-async function cachedPack(pack) {
-  try {
-    const bytes = await readFile(join(cache, `${pack.sha256}.bin`));
-    return digest(bytes) === pack.sha256 ? bytes : undefined;
-  } catch (error) {
-    if (error.code === 'ENOENT') return undefined;
-    throw error;
-  }
-}
-
-async function downloadPack(pack) {
-  const url = new URL(pack.name, VENDOR_BASE);
-  const response = await fetch(url, { signal: AbortSignal.timeout(180_000) });
-  if (!response.ok) throw new Error(`下载 ${url} 失败：HTTP ${response.status}`);
-  const bytes = Buffer.from(await response.arrayBuffer());
+/** 读仓库里入库的打包件并核对哈希；缺文件或内容不符都直接报错。 */
+async function vendorPack(pack) {
+  const file = join(VENDOR_DIR, pack.name);
+  const bytes = await readFile(file);
   const actual = digest(bytes);
-  if (actual !== pack.sha256)
-    throw new Error(
-      `${url} 的 SHA-256 与钉死的值不符（${actual}，${bytes.length} 字节）；vivari.run 更新了打包件，需要重新核对`
-    );
-  await mkdir(cache, { recursive: true });
-  await writeFile(join(cache, `${pack.sha256}.bin`), bytes);
+  if (actual !== pack.sha256 || bytes.length !== pack.bytes)
+    throw new Error(`${file} 与钉死的 SHA-256 / 大小不符（${actual}，${bytes.length} 字节）`);
   return bytes;
 }
 
@@ -164,7 +150,7 @@ for (const name of await readdir(assets)) {
   }
 }
 for (const pack of VENDOR_PACKS) {
-  const bytes = (await cachedPack(pack)) ?? (await downloadPack(pack));
+  const bytes = await vendorPack(pack);
   const target = join(output, 'vendor', pack.name);
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, bytes);
@@ -179,7 +165,7 @@ await writeFile(
   [
     `@vivari/core ${vivari.version}（${vivari.license}）：${vivari.homepage}`,
     `sw.js 是其预览 Service Worker，仅去掉了放行 /@fs/ 的一条规则（修改见 src/workbench/terminal/vivari-service-worker.ts）。`,
-    `vendor/ 下的打包件来自 ${VENDOR_BASE}，内含 npm、pnpm、yarn、corepack 与 sqlite 引擎，各自沿用上游许可证：`,
+    `vendor/ 下的打包件来自 ${VENDOR_ORIGIN}（${VIVARI_VERSION}），内含 npm、pnpm、yarn、corepack 与 sqlite 引擎，各自沿用上游许可证：`,
     ...VENDOR_PACKS.map(pack => `  ${pack.name}  sha256=${pack.sha256}`),
     ''
   ].join('\n')

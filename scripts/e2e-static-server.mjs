@@ -5,13 +5,13 @@
  * 必须由 Playwright 直接 `node` 拉起（不要再套 nx / pnpm / @nx/web:file-server）：
  * nx 包装层 fork 出的 http-server 是孙子进程，teardown 只杀得掉包装层，
  * http-server 被 reparent 到 init 后继续占端口，下次 e2e 就会报
- * "http://localhost:8200 is already used"。
+ * "http://127.0.0.1:4321 is already used"。
  *
  * 不调用 detectPort：端口被占立刻 EADDRINUSE，禁止静默换端口。
  * 不往 dist 里 copy 404.html：缺文件直接回 index.html。
  *
  * 用法:
- *   node scripts/e2e-static-server.mjs --root dist/apps/dev-rxdb-angular/browser --port 8200
+ *   node scripts/e2e-static-server.mjs --root apps/aiao-vscode/dist/browser --port 4321 --coop-coep
  */
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -124,10 +124,8 @@ export function readDocumentBaseHref(html) {
 }
 
 /**
- * website:build 曾经用 `--base-href=/demo/angular/` 覆盖 e2e 的 dist。
- * Playwright 在 `/` 上 serve 那份产物时，JS/CSS 全去 `/demo/angular/...`，
- * `page.goto()` 仍 200，整套用例变成 "element(s) not found"。
- * 启动前把这种产物拦下来，比 112 条超时有用。
+ * 带部署用 `<base href>` 的产物在 `/` 上 serve 时，JS/CSS 全去 base 下的路径，
+ * `page.goto()` 仍 200，整套用例变成 "element(s) not found"。启动前把这种产物拦下来，比逐条超时有用。
  */
 export function assertCompatibleBaseHref(rootPath) {
   const indexFile = join(rootPath, 'index.html');
@@ -137,7 +135,7 @@ export function assertCompatibleBaseHref(rootPath) {
     `Static root is not e2e-compatible: ${indexFile} has <base href="${href}">. ` +
       'Playwright serves this folder at http://localhost:<port>/, so a deploy base href 404s every asset ' +
       'and the suite fails with "element(s) not found". ' +
-      'Rebuild with: pnpm nx build dev-rxdb-angular'
+      'Rebuild with: pnpm nx run aiao-vscode:build'
   );
   error.code = 'EBASEHREF';
   throw error;

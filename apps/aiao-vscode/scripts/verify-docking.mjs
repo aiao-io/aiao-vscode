@@ -5,11 +5,11 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
+import { verifyOptions } from './verify-options.mjs';
 
-const url = process.argv.find(value => value.startsWith('--url='))?.slice('--url='.length) ?? 'http://localhost:4320/';
 const host = 'vscode';
 
-const reportDirectory = resolve(import.meta.dirname, '../benchmarks');
+const { url, reportDirectory } = verifyOptions();
 const reportPath = resolve(reportDirectory, `browser-workbench-docking-${host}.json`);
 const screenshotPath = resolve(reportDirectory, `browser-workbench-docking-${host}.png`);
 const initialScreenshotPath = resolve(reportDirectory, `browser-workbench-docking-${host}-initial.png`);
@@ -125,12 +125,18 @@ try {
   assert((await root.locator('.dv-dockview').count()) > 0, '必须使用真实 Dockview DOM');
   report.checks.push('dockview-dom');
   await verifyCodicons(root);
-  await expect(root.locator('[data-slot="save-status"]')).toContainText('已保存', { timeout: 30000 });
+  // 全新配置首启不初始化项目（US-407），先确认空工作区再建项目
+  await expect(root.locator('[data-slot="save-status"]')).toContainText('尚未打开项目', { timeout: 30000 });
   await createProject(root);
   await root.locator('[data-action="rerun-preview"]').click();
   const preview = page.frameLocator('iframe[title="项目隔离预览"]');
   await preview.getByRole('button', { name: '次数 0', exact: true }).click({ timeout: 30000 });
   await expect(preview.getByRole('button', { name: '次数 1', exact: true })).toBeVisible();
+  // 新项目默认收起底部面板（与 aiao-vscode-e2e 的布局用例一致），首次展开时按工作台高度的 1/3 定高
+  const panelToggle = root.locator('.wb-title-actions [data-action="panel"]');
+  await expect(panelToggle).toHaveAttribute('aria-pressed', 'false');
+  await panelToggle.click();
+  await expect(panelToggle).toHaveAttribute('aria-pressed', 'true');
   const initialBottom = await rectangle(groupFor(root, '问题'));
   const expectedBottom = Math.max(180, Math.round((await rectangle(dock)).height / 3));
   assert(

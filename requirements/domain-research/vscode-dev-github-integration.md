@@ -1,6 +1,6 @@
 # vscode.dev 的 GitHub 连接、克隆与推送机制
 
-> [浏览器代码工作区：Git + OPFS](browser-git-opfs.md) 的后续补充——远端认证与 GitHub 集成曾明确不在该分支承诺内。
+> [浏览器代码工作区：Git + OPFS](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research/browser-git-opfs.md) 的后续补充——远端认证与 GitHub 集成曾明确不在该分支承诺内。
 > 调研日期：2026-11-03。方法：vscode 公开仓库源码核对（`extensions/github-authentication`、`extensions/github`、
 > `extensions/git-base`、`microsoft/vscode-pull-request-github` 共享库）、vscode.dev 线上行为实测
 > （`/redirect` 302 链路、CORS 头）、GitHub 官方文档核对（OAuth / App 认证参数表、VS Code for the Web FAQ）。
