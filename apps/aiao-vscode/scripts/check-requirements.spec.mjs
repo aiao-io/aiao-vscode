@@ -220,15 +220,16 @@ test('相邻链接、徽章、图片、加粗包裹、一行多个、; 与 ， �
   );
 });
 
-test('合法写法不误报：相邻 pull、仓库根、pull/275，已合并、放行页面与子页', async () => {
+test('合法写法不误报：相邻 pull、仓库根、放行页面与子页、钉了 SHA 的中文路径', async () => {
   assert.deepEqual(
     await check([
       `[a](${PULL})[b](${RXDB}/pull/276)`,
       `${RXDB} ${RXDB}/ ${RXDB}#readme ${RXDB}?tab=readme-ov-file <${RXDB}> (${RXDB})`,
-      `${PULL}，已合并到 main；${RXDB}/issues/3#issuecomment-1、${RXDB}/commit/${SHA}。`,
-      `“${PULL}”（${PULL}）「${PULL}」**${PULL}** _${PULL}_ ${PULL}.`,
+      `${PULL} ，已合并到 main；${RXDB}/issues/3#issuecomment-1 、${RXDB}/commit/${SHA} 。`,
+      `“ ${PULL} ”**${PULL}** _${PULL}_ ${PULL}.`,
       `${PULL}/files ${PULL}/commits ${PULL}/checks ${PULL}/ ${RXDB}/actions/runs/123`,
-      `${RXDB}/blob/${SHA}/a.md，里面有实现 ${RXDB}/tree/${SHA}`
+      `${RXDB}/blob/${SHA}/a.md，里面有实现 ${RXDB}/tree/${SHA}`,
+      `${RXDB}/blob/${SHA}/%E9%9C%80%E6%B1%82/需求.md`
     ]),
     []
   );
@@ -262,12 +263,63 @@ test('放行页面限定段数，子页走白名单，其余报无法识别', as
         `${RXDB}/pull/abc`,
         `${RXDB}/actions/runs/1/job`,
         `${RXDB}/releases/tag/v1`,
-        `${RXDB}/pulls`,
-        `${RXDB}//blob/main/a.md`
+        `${RXDB}/pulls`
       ])
     ),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(line => `docs/a.md:${line} ${UNKNOWN}`)
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map(line => `docs/a.md:${line} ${UNKNOWN}`)
   );
+});
+
+// P 补充（GitHub 实测能打开）：owner、repo 之间允许多个斜杠；路径里连续的 / 折叠成一个。
+test('owner / repo 之间的多个斜杠与路径里的空段都按 GitHub 的实际行为折叠', async () => {
+  assert.deepEqual(
+    kinds(
+      await check([
+        'https://github.com//aiao-io//rxdb/tree/main',
+        'https://raw.githubusercontent.com///aiao-io/rxdb//main/a.md',
+        `${RXDB}//blob/main/a.md`,
+        `${RXDB}//blob//${SHA}//a.md ${RXDB}///pull//275 https://github.com/aiao-io//rxdb//`
+      ])
+    ),
+    ['docs/a.md:1 ' + UNPINNED, 'docs/a.md:2 ' + UNPINNED, 'docs/a.md:3 ' + UNPINNED]
+  );
+});
+
+// 段一直读到边界字符（/、空白、?、#、< > " ' ` ( ) [ ] { } |），段里可以有非 ASCII 字符；点段检测覆盖整条路径。
+test('段读到边界字符为止，非 ASCII 不截断；任何位置的点段都报错', async () => {
+  assert.deepEqual(
+    kinds(
+      await check([
+        `${PULL}中/../../blob/main/a.md`,
+        `${RXDB}/blob/${SHA}/a/b/c/../../../../tree/main`,
+        `${RXDB}/blob/${SHA}/a/b/c/d/%2e%2e/x`,
+        `${RXDB}/blob/${SHA}/a/b/c/d/%252e%252e/x`
+      ])
+    ),
+    ['docs/a.md:1 ' + DOT, 'docs/a.md:2 ' + DOT, 'docs/a.md:3 ' + DOT]
+  );
+});
+
+// pull/275，已合并 的第 2 段是「275，已合并」：GitHub 也会把这些字并进链接，渲染出的是坏链接，修法是在 URL 后加空格。
+test('URL 后面紧跟中文或全角标点：报无法识别并提示在 URL 后加空格', async () => {
+  const errors = await check([
+    `${PULL}，已合并到 main`,
+    `“${PULL}”`,
+    `（${PULL}）里`,
+    `「${PULL}」中提到`,
+    `${RXDB}/commit/${SHA}。`,
+    `${RXDB}/tree/main，见`
+  ]);
+  assert.deepEqual(kinds(errors), [
+    'docs/a.md:1 ' + UNKNOWN,
+    'docs/a.md:2 ' + UNKNOWN,
+    'docs/a.md:3 ' + UNKNOWN,
+    'docs/a.md:4 ' + UNKNOWN,
+    'docs/a.md:5 ' + UNKNOWN,
+    'docs/a.md:6 ' + UNPINNED
+  ]);
+  for (const error of errors) assert.match(error, /在 URL 后面加空格/, error);
+  assert.match(errors[0], / → https:\/\/github\.com\/aiao-io\/rxdb\/pull\/275，已合并到$/);
 });
 
 test('rxdb-test、rxdb.git、notgithub.com、github.community 不误扫', async () => {

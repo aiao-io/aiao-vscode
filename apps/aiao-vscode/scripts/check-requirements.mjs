@@ -11,14 +11,15 @@
 //   - 逐行预处理一份副本：解码 HTML 字符实体（命名与数字），把 `\` 换成 `/`，把 `%XX` 中属于 ASCII 字母、数字、
 //     `-._~` 的解码回原字符；只在副本上扫描，报错显示原文片段；
 //   - 不区分大小写，按位置逐个找出每一处「主机 + /aiao-io/rxdb」：主机是 github.com、www.github.com 或
-//     raw.githubusercontent.com，前面不能是字母、数字、`.`、`-`（排除 notgithub.com），rxdb 后面不能紧跟仓库名字符
-//     （排除 rxdb-test、rxdb.git）；有没有协议都算；
-//   - 从 /aiao-io/rxdb 之后最多读 4 个路径段（段内字符限 [A-Za-z0-9._~!$&*+,;=:@%-]，遇到其它字符就停），判定：
-//     没有段（仓库根）放行；前 4 段里有 `.` / `..` 报错（点段伪装）；查完点段后，最后一段末尾的 `.,;:!?*_~`（句末标点、
-//     强调符号）不算；blob / tree / raw / blame 与
+//     raw.githubusercontent.com，前面不能是字母、数字、`.`、`-`（排除 notgithub.com），主机、owner、repo 之间可以有
+//     多个斜杠（GitHub 照样打开），rxdb 后面不能紧跟仓库名字符（排除 rxdb-test、rxdb.git）；有没有协议都算；
+//   - 从 rxdb 之后读路径段：连续的 / 折叠成一个（GitHub 照样打开），每段一直读到边界字符（/、空白、?、#、
+//     < > " ' ` ( ) [ ] { } |）为止，段里可以有非 ASCII 字符，判定前对每段做百分号解码。判定：没有段（仓库根）放行；
+//     任何一段是 `.` / `..` 都报错（点段伪装）；查完点段后，最后一段末尾的 `.,;:!?*_~`（句末标点、强调符号）不算；blob / tree / raw / blame 与
 //     raw.githubusercontent.com 是文件引用，ref 必须是登记过的 SHA（模板文件里允许 `<…>` / `XXX` 占位）；
 //     pull/<N>（子页只允许 files、commits、checks）、issues/<N>、commit/<40 位十六进制>、actions/runs/<N> 放行；
-//     其余一律报「无法识别」。
+//     其余一律报「无法识别」。`pull/275，已合并` 的第 2 段是「275，已合并」，报无法识别并提示在 URL 后面加空格——
+//     GitHub 也会把这些字并进链接，渲染出的本来就是坏链接。
 // `*.template.md` 是模板：相对链接里带占位符（`<…>`、`XXX`、`*`、`...`）的跳过可达性检查，其余相对链接按模板复制到的
 // 目录解析（TEMPLATE_DESTINATIONS），照模板新建的文件落地后才不是死链。
 import { decodeHTML } from 'entities';
@@ -50,17 +51,20 @@ const PLACEHOLDER = /<[^>]*>|XXX|\*|^\.\.\.$/;
 const PULL_SUBPAGES = ['files', 'commits', 'checks'];
 /** 文件引用的路由（github.com）：第 2 段是 ref。 */
 const FILE_ROUTES = ['blob', 'tree', 'raw', 'blame'];
-const REPO = '/aiao-io/rxdb';
+const OWNER = 'aiao-io';
+const REPO = 'rxdb';
 /** 最后一段末尾不算的句末标点与 markdown 强调符号。 */
 const TRAILING = /[.,;:!?*_~]+$/;
 const HOSTS = ['github.com', 'raw.githubusercontent.com'];
-const SEGMENT_CHAR = /[A-Za-z0-9._~!$&*+,;=:@%-]/;
+/** 路径段的边界字符：/、空白、?、#，以及 ASCII 定界符。 */
+const BOUNDARY = /[\s/?#<>"'`()[\]{}|]/;
 const REPO_NAME_CHAR = /[a-z0-9._-]/;
 const HOST_BOUNDARY = /[a-z0-9.-]/;
 const ENTITY = /&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]*;?)/y;
 const PERCENT = /%([0-9A-Fa-f]{2})/y;
 const UNRESERVED = /^[A-Za-z0-9._~-]$/;
 const FIX_PIN = '改成 blob/<登记的 40 位 SHA>/…（新提交先核对内容，再登记到 PINNED_RXDB_COMMITS）';
+const FIX_SPACE = 'URL 后面紧跟了非 ASCII 文字（GitHub 会把它们并进链接，渲染出的是坏链接），在 URL 后面加空格；';
 const FIX_PAGE =
   '改成钉 SHA 的文件引用，或仓库根、pull/<N>[/files|commits|checks]、issues/<N>、commit/<40 位 SHA>、actions/runs/<N>';
 
@@ -117,16 +121,23 @@ const asciiLower = text => text.replace(/[A-Z]/g, char => char.toLowerCase());
  */
 function rxdbOccurrences(lower) {
   const found = [];
-  // 按仓库路径逐个定位，再用相等比较认主机：不拿主机名做子串查找
-  for (let at = lower.indexOf(REPO); at !== -1; at = lower.indexOf(REPO, at + 1)) {
+  // 按 owner 逐个定位，再往前认斜杠与主机、往后认斜杠与仓库名：主机用相等比较，不拿主机名做子串查找
+  for (let at = lower.indexOf(OWNER); at !== -1; at = lower.indexOf(OWNER, at + 1)) {
+    let slashes = at;
+    while (slashes > 0 && lower[slashes - 1] === '/') slashes -= 1;
+    if (slashes === at) continue;
     const host = HOSTS.find(
-      candidate => at >= candidate.length && lower.slice(at - candidate.length, at) === candidate
+      candidate => slashes >= candidate.length && lower.slice(slashes - candidate.length, slashes) === candidate
     );
     if (!host) continue;
-    let hostStart = at - host.length;
+    let hostStart = slashes - host.length;
     if (host === 'github.com' && hostStart >= 4 && lower.slice(hostStart - 4, hostStart) === 'www.') hostStart -= 4;
     if (hostStart > 0 && HOST_BOUNDARY.test(lower[hostStart - 1])) continue;
-    const end = at + REPO.length;
+    let repo = at + OWNER.length;
+    const afterOwner = repo;
+    while (lower[repo] === '/') repo += 1;
+    if (repo === afterOwner || lower.slice(repo, repo + REPO.length) !== REPO) continue;
+    const end = repo + REPO.length;
     if (end < lower.length && REPO_NAME_CHAR.test(lower[end])) continue;
     const scheme = ['https://', 'http://', '//'].find(
       prefix => hostStart >= prefix.length && lower.slice(hostStart - prefix.length, hostStart) === prefix
@@ -137,32 +148,41 @@ function rxdbOccurrences(lower) {
 }
 
 /**
- * 从 /aiao-io/rxdb 之后最多读 4 个路径段。模板占位符 `<…>` 当作一整段读进来，判定时只有模板文件放行。
- * @returns {{ segments: string[], end: number }}
+ * 从 rxdb 之后读路径段：连续的 / 折叠，每段读到边界字符为止（段里可以有非 ASCII 字符）。模板占位符 `<…>` 当作一整段
+ * 读进来，判定时只有模板文件放行。
+ * @returns {{ segments: string[], end: number }} segments 已做百分号解码
  */
 function readSegments(text, start) {
   const segments = [];
   let index = start;
-  while (text[index] === '/' && segments.length < 4) {
-    index += 1;
+  while (text[index] === '/') {
+    while (text[index] === '/') index += 1;
     let segment = '';
     const placeholder = /^<[^<>\s]*>/.exec(text.slice(index));
     if (placeholder) {
       segment = placeholder[0];
       index += segment.length;
     }
-    while (index < text.length && SEGMENT_CHAR.test(text[index])) segment += text[index++];
-    segments.push(segment);
+    while (index < text.length && !BOUNDARY.test(text[index])) segment += text[index++];
+    if (segment) segments.push(safeDecodeComponent(segment));
   }
-  // 末尾的 / 不算一段：仓库根写成 …/rxdb/ 也放行
-  if (segments.at(-1) === '') segments.pop();
   return { segments, end: index };
 }
+
+const safeDecodeComponent = text => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
+const nonAscii = text => /\P{ASCII}/u.test(text ?? '');
 
 /**
  * 一处 rxdb 引用的违规原因（`类别：修正提示`），合规返回 undefined。
  * @param {string} host 主机（去掉 www.）
- * @param {string[]} segments 前 4 个路径段
+ * @param {string[]} segments 路径段（已折叠空段、已百分号解码）
  * @param {boolean} template 是否模板文件
  */
 export function rxdbViolation(host, segments, template = false) {
@@ -181,7 +201,7 @@ function judge(host, segments, template) {
   if (raw || FILE_ROUTES.includes(route)) {
     const ref = raw ? segments[0] : segments[1];
     if (template && (ref === 'XXX' || /^<[^<>\s]*>$/.test(ref ?? ''))) return undefined;
-    if (!PINNED.test(ref ?? '')) return `文件引用没有钉40位提交SHA：${FIX_PIN}`;
+    if (!PINNED.test(ref ?? '')) return `文件引用没有钉40位提交SHA：${nonAscii(ref) ? FIX_SPACE : ''}${FIX_PIN}`;
     return PINNED_RXDB_COMMITS.includes(ref.toLowerCase()) ? undefined : `文件引用钉的提交不在登记名单里：${FIX_PIN}`;
   }
   const [, id, sub, extra] = segments;
@@ -196,7 +216,7 @@ function judge(host, segments, template) {
   if (route === 'commit' && PINNED.test(id ?? '') && sub === undefined) return undefined;
   if (route === 'actions' && id?.toLowerCase() === 'runs' && /^\d+$/.test(sub ?? '') && extra === undefined)
     return undefined;
-  return `链接无法识别：${FIX_PAGE}`;
+  return `链接无法识别：${segments.slice(0, 4).some(nonAscii) ? FIX_SPACE : ''}${FIX_PAGE}`;
 }
 
 /**
