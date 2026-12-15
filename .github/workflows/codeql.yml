@@ -1,0 +1,109 @@
+name: CodeQL
+
+# 静态安全扫描（照 aiao-io/rxdb 的 codeql.yml）。不挂在 ci.yml 的 gate 上，不拖慢合并；
+# 结果进 Security → Code scanning，工作集维护见 apps/aiao-vscode/requirements/code-scanning/README.md。
+#
+# 扫两种语言：
+#
+#   actions               扫 workflow 与 composite action 本身：PR 标题经 env 传参这类问题
+#                         以后不再靠人肉发现。
+#
+#   javascript-typescript 扫工作台应用、运行时宿主、部署 Functions 与仓库脚本。工作台跑在用户浏览器里，
+#                         打开的项目、扩展与远程内容都不可信，注入类缺陷直接落在用户身上。
+#
+# 本仓库没有 Rust / 其它编译型语言，不需要别的 matrix 项。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.cjs'
+      - '**/*.cts'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.mjs'
+      - '**/*.mts'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.vue'
+      - 'package.json'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/actions/**'
+      - '.github/workflows/**'
+      - '.github/codeql/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/*.cjs'
+      - '**/*.cts'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.mjs'
+      - '**/*.mts'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.vue'
+      - 'package.json'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/actions/**'
+      - '.github/workflows/**'
+      - '.github/codeql/**'
+  schedule:
+    # 周一 05:47 UTC。避开整点：所有人都写 `0 5 * * 1`，GitHub 的排队会把
+    # 整点任务推迟几十分钟。分钟数取个零头，实际起跑反而更准时。
+    - cron: '47 5 * * 1'
+
+# 默认只读；写权限精确到用得上的那个 job。
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      # 上传 SARIF 结果所必需。
+      security-events: write
+      # CodeQL 要读 Actions 的 run 信息来关联结果。
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: tree:0
+
+      # 不跑 pnpm install：build-mode 是 none，CodeQL 直接从源码建库。
+      # 装依赖只会让 node_modules 里几万个第三方文件进入抽取范围，
+      # 换来的是几十分钟耗时和一堆不属于本仓库的告警。
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          # security-extended 比默认套件多一档精度较低但覆盖更广的 query。
+          # 对一个「以前完全没扫过」的仓库，先看广度更有价值；
+          # 噪音大到影响使用时再退回 security-and-quality 或默认。
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+        with:
+          category: /language:${{ matrix.language }}
