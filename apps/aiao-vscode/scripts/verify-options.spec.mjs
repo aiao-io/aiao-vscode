@@ -8,7 +8,8 @@ import { failedCells, packageRoot, verifyOptions } from './verify-options.mjs';
 test('默认连本地开发服务，报告写进已签入的 benchmarks/', () => {
   assert.deepEqual(verifyOptions({ argv: [], env: {} }), {
     url: 'http://localhost:4320/',
-    reportDirectory: join(packageRoot, 'benchmarks')
+    reportDirectory: join(packageRoot, 'benchmarks'),
+    expectNgsw: false
   });
 });
 
@@ -32,7 +33,7 @@ test('环境变量改地址与报告目录，CI 借此不碰已签入的证据',
     argv: [],
     env: { AIAO_VSCODE_VERIFY_URL: 'http://127.0.0.1:4321/', AIAO_VSCODE_REPORT_DIR: '/tmp/verify' }
   });
-  assert.deepEqual(options, { url: 'http://127.0.0.1:4321/', reportDirectory: '/tmp/verify' });
+  assert.deepEqual(options, { url: 'http://127.0.0.1:4321/', reportDirectory: '/tmp/verify', expectNgsw: false });
 });
 
 test('命令行参数优先于环境变量，相对目录按应用根解析', () => {
@@ -40,7 +41,11 @@ test('命令行参数优先于环境变量，相对目录按应用根解析', ()
     argv: ['node', 'verify.mjs', '--url=http://localhost:9000/', '--out-dir=tmp/reports'],
     env: { AIAO_VSCODE_VERIFY_URL: 'http://127.0.0.1:4321/', AIAO_VSCODE_REPORT_DIR: '/tmp/verify' }
   });
-  assert.deepEqual(options, { url: 'http://localhost:9000/', reportDirectory: resolve(packageRoot, 'tmp/reports') });
+  assert.deepEqual(options, {
+    url: 'http://localhost:9000/',
+    reportDirectory: resolve(packageRoot, 'tmp/reports'),
+    expectNgsw: false
+  });
 });
 
 // CI 的 verify job 只设环境变量；任何一个脚本还自己拼 benchmarks/ 路径，就会在 CI 上改写已签入的证据
@@ -69,3 +74,17 @@ test('verify-runtimes 有格失败时让进程以非零码退出', async () => {
   assert.match(source, /failedCells\(report\.cells\)/);
   assert.match(source, /process\.exitCode = 1/);
 });
+
+test('目标是生产构建时可要求页面由 ngsw 控制；开关只接受 1', () => {
+  assert.equal(verifyOptions({ argv: ['node', 'v.mjs', '--expect-ngsw'], env: {} }).expectNgsw, true);
+  assert.equal(verifyOptions({ argv: [], env: { AIAO_VSCODE_EXPECT_NGSW: '1' } }).expectNgsw, true);
+  assert.throws(() => verifyOptions({ argv: [], env: { AIAO_VSCODE_EXPECT_NGSW: 'true' } }), /AIAO_VSCODE_EXPECT_NGSW/);
+});
+
+for (const name of ['verify-markdown-extension', 'verify-terminal']) {
+  test(`${name} 在 expectNgsw 时断言工作台页面由 ngsw 控制`, async () => {
+    const source = await readFile(join(import.meta.dirname, `${name}.mjs`), 'utf8');
+    assert.match(source, /expectNgsw/);
+    assert.match(source, /assertNgswControls\(page, url\)/);
+  });
+}

@@ -5,7 +5,7 @@ import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect as playwrightExpect } from 'playwright/test';
 import { assertRuntimeHost, isHostedRuntime, runtimeHostFor, startRuntimeHost } from './runtime-host-server.mjs';
-import { verifyOptions } from './verify-options.mjs';
+import { assertNgswControls, verifyOptions } from './verify-options.mjs';
 
 const expect = playwrightExpect.configure({ timeout: 30000 });
 
@@ -209,6 +209,11 @@ try {
       )
     );
   assert.equal(await page.evaluate(() => crossOriginIsolated), true);
+  // 生产构建（--production 或 --expect-ngsw）：工作台页面必须由 ngsw 控制，托管运行时的 SW 不得顶掉它（US-409 AC#5）
+  if (production || options.expectNgsw) {
+    await assertNgswControls(page, url);
+    checked('workbench-controlled-by-ngsw');
+  }
   await createProject('Terminal verification');
   await root.locator('.wb-title-actions [data-action="terminal"]').click();
   await expect(terminal.locator('[data-terminal-status]')).toHaveText('运行中', { timeout: 120000 });
@@ -227,6 +232,10 @@ try {
         (await screen.locator(':scope > div').allTextContents()).some(line => line.trim() === 'AIAO_PNPM_OK')
       )
       .toBe(true);
+    // 记下运行时自带的 pnpm 版本：pnpm 11 起默认 strictDepBuilds，模板要显式声明 allowBuilds
+    const lines = (await screen.locator(':scope > div').allTextContents()).map(line => line.trim());
+    report.pnpmVersion = lines[lines.lastIndexOf('AIAO_PNPM_OK') - 1];
+    console.log(`pnpm --version: ${report.pnpmVersion}`);
   });
 
   await attempt('bidirectional-files-and-terminal-deletion', async () => {
@@ -335,7 +344,7 @@ try {
         serviceWorker: (await navigator.serviceWorker.getRegistration('/'))?.scope ?? null
       }));
       assert.deepEqual(host, { isolated: true, sharedArrayBuffer: 'function', serviceWorker: `${hostOrigin}/` });
-      if (production) {
+      if (production || options.expectNgsw) {
         const workbenchWorker = await page.evaluate(
           async () => (await navigator.serviceWorker.ready).active?.scriptURL ?? null
         );

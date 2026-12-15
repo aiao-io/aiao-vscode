@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
 import { isTikzResource } from '../src/workbench/extensions/markdown-resource-origin.ts';
-import { verifyOptions } from './verify-options.mjs';
+import { assertNgswControls, verifyOptions } from './verify-options.mjs';
 
-const { url, reportDirectory: directory } = verifyOptions();
+const { url, reportDirectory: directory, expectNgsw } = verifyOptions();
 const report = {
   format: 'aiao.workbench.markdown-extension',
   version: 1,
@@ -111,6 +111,8 @@ try {
   report.browser = browser.version();
   await page.goto(url);
   await expect(root).toBeVisible({ timeout: 30000 });
+  // 生产构建：先等 ngsw 控制工作台，之后第一次打开的 webview 页也由 ngsw 控制，正是 webview-pre-patch 修的那条路径
+  if (expectNgsw) check(`workbench-controlled-by-ngsw:${await assertNgswControls(page, url)}`);
   await createProject('Markdown Extension 验收');
   await open('README.md');
   const long = Array.from({ length: 90 }, (_, index) => `## 章节 ${index}\n\n第 ${index} 章，滚动同步测试。\n`).join(
