@@ -1,5 +1,5 @@
 <!-- Thanks for contributing to Aiao Code (aiao-vscode). Fill in the sections below so reviewers can understand the change quickly. -->
-<!-- The PR title becomes the squash-merge commit on main and must follow Conventional Commits: `type(scope): subject`, see scripts/commitizen.mjs. -->
+<!-- The PR title and every commit subject must follow Conventional Commits: `type(scope): subject` with exactly one ASCII space after the colon (checked by .github/workflows/pr-title.yml; types and scopes in scripts/commitizen.mjs). -->
 
 ## Summary
 

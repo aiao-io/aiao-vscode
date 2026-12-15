@@ -1,7 +1,8 @@
 name: CI
 
 # 覆盖面（能在 CI 跑的都在这里）：
-#   pr-title：PR 标题必须符合 Conventional Commits（scripts/commit-lint.mjs，只在 pull_request 上跑；squash merge 后它就是 main 上的提交）。
+#   （PR 标题与提交说明的检查在单独的 pr-title.yml。这里故意不监听 pull_request 的 edited：改标题时重跑本 workflow、
+#    跳过重 job，会给同一个 SHA 生成一份新的 gate 结果，可能把之前红的 gate 盖成绿的。）
 #   main：Nx 项目图、第三方 action 钉 SHA（scripts/audit/workflow-action-pins.mjs）、需求文档链接（aiao-vscode:requirements-check）、
 #         format / lint / typecheck / coverage（vitest 的 jsdom 与 node 两档单测，带覆盖率，任一项低于 80% 即失败）/ build，
 #         部署链路的离线校验 deploy-test、verify-functions、verify-pages-routing（wrangler pages dev 起本地 Pages），
@@ -48,22 +49,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  pr-title:
-    name: PR title
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      # 标题是外部可控输入，必须经 env 传参，绝不能直接插进 shell：一个反引号或 $(...) 就是 runner 上的任意命令执行
-      - name: Conventional Commits
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: node scripts/commit-lint.mjs --message="$PR_TITLE"
-
   main:
     name: format / lint / typecheck / coverage / build
     runs-on: ubuntu-26.04
@@ -342,7 +327,7 @@ jobs:
 
   gate:
     name: gate
-    needs: [pr-title, main, browser, verify-dev, verify-prod]
+    needs: [main, browser, verify-dev, verify-prod]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5

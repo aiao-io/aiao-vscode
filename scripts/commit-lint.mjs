@@ -13,8 +13,10 @@
  * 分支上的中间提交在合并时会被丢弃。改成 merge commit / rebase merge 时换成 2（`--range=main..HEAD`）。
  * rxdb 还有 husky 钩子用的本地模式（按分支白名单校验最新一条提交）；本仓库没有 husky，不迁。
  *
- * 校验规则：首行必须是 `<type>(<scope>)!?: subject`，type / scope 取自 `commitizen.mjs`；
- * 或以 `Revert` / `Release` / `wip` 开头（锚定首行开头，且必须是完整的词：`wipe out the cache` 不算）。
+ * 校验规则：首行必须是 `<type>(<scope>)!?: subject`，type / scope 取自 `commitizen.mjs`，冒号后恰好一个 ASCII 空格
+ * （与 nx release 的 ConventionalCommitRegex 一致，否则提交被归为 __INVALID__：不升版，`!` 也会丢）；
+ * 唯一例外是 GitHub 自动生成的 `Revert "<原标题>"`。rxdb 的 `wip` / `Release` 例外是给本地 husky 中间提交用的，
+ * 本仓库没有 husky，留着会放过 `WIP`、`Release xxx` 这类标题，不迁。
  *
  * PR 标题是外部可控输入：workflow 里必须经 `env:` 传进来再 `--message="$PR_TITLE"`，
  * 绝不能把 `${{ github.event.pull_request.title }}` 直接插进 `run:`，一个反引号就是 runner 上的任意命令执行。
@@ -24,17 +26,11 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import commitizen from './commitizen.mjs';
 
-/** 允许绕过 `type(scope):` 的首行前缀（大小写不敏感，但必须在开头，且必须是完整的词）。 */
-export const ALLOWED_PREFIXES = ['Revert', 'Release', 'wip'];
+/** 允许绕过 `type(scope): ` 的首行前缀：只有 GitHub「Revert」按钮生成的 `Revert "<原标题>"`。 */
+export const ALLOWED_PREFIXES = ['Revert'];
 
-/**
- * 前缀例外的匹配正则：锚在首行开头 + 词边界。
- *
- * 只锚开头是不够的 —— `startsWith` 会把「以前缀开头的更长的词」一并放行：
- * `wipe out the cache`、`Released 1.2.3`、`Reverting my decision` 都不是例外情形。
- * `\b` 要求前缀后面紧跟非单词字符（空格、冒号、引号）或直接结束。
- */
-const ALLOWED_PREFIX_REGEX = new RegExp(`^(?:${ALLOWED_PREFIXES.join('|')})\\b`, 'i');
+/** `Revert "<原标题>"`：GitHub 生成的格式，区分大小写，原标题带双引号（可嵌套 Revert）。 */
+const ALLOWED_PREFIX_REGEX = /^Revert ".+"$/;
 
 /**
  * 把不可见空白可视化，方便调试 commit msg 里的隐藏字符（中文输入法常见问题）。
@@ -63,8 +59,9 @@ export function buildSubjectRegex(types, scopes) {
   const typeAlt = types.map(type => escape(type.value)).join('|');
   const scopeAlt = scopes.map(scope => escape(scope.value)).join('|');
 
-  // `\s*` 容忍冒号后的空格（可零个），照顾中文输入法偶尔漏掉空格的情况。
-  return new RegExp(`^(?:${typeAlt})\\((?:${scopeAlt})\\)!?:\\s*\\S.*$`);
+  // 冒号后恰好一个 ASCII 空格：nx release 的 ConventionalCommitRegex 只认这一种写法，`feat(x):描述`、全角空格、
+  // 制表符都会被它归为 __INVALID__。
+  return new RegExp(`^(?:${typeAlt})\\((?:${scopeAlt})\\)!?: \\S.*$`);
 }
 
 /**
@@ -178,7 +175,7 @@ function reportFailure(firstLine, message, allowedTypes, allowedScopes) {
   console.log('\n');
   console.log(`✅ Allowed types: ${allowedTypes}`);
   console.log(`✅ Allowed scopes: ${allowedScopes} (if unsure use "aiao")`);
-  console.log(`✅ Allowed prefixes: ${ALLOWED_PREFIXES.join(' / ')}`);
+  console.log('✅ Allowed exception: Revert "<original title>" (GitHub revert)');
   console.log(
     '\n📝 EXAMPLES:\n' +
       '  feat(aiao-vscode): add Markdown preview lock\n' +
