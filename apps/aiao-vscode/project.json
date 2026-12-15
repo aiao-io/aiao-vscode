@@ -278,6 +278,14 @@
         "command": "node --test scripts/*.spec.mjs"
       }
     },
+    "requirements-check": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "node scripts/check-requirements.mjs"
+      }
+    },
     "deploy": {
       "executor": "nx:run-commands",
       "cache": false,
