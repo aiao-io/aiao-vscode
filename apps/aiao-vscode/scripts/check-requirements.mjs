@@ -6,11 +6,12 @@
 //   2. 指向 aiao-io/rxdb 的 URL：文件引用（github.com 的 blob / tree / raw，tree/<ref> 不带路径也算；以及
 //      raw.githubusercontent.com）必须钉 40 位提交 SHA，而且这个 SHA 在 PINNED_RXDB_COMMITS 登记过——分支名与短 SHA
 //      会随上游漂移，随手换一个提交也没人核对过它的内容。路径不核实（离线拿不到 rxdb 的文件树）。非文件引用只放行仓库根、
-//      pull/<N>、issues/<N>、commit/<40 位 SHA>；其它写法一律报「无法识别」，不猜。
+//      pull/<N>（子页只允许 files / commits / checks）、issues/<N>、commit/<40 位 SHA>；其它写法一律报「无法识别」，不猜。
+//      分类用 new URL().pathname 归一化后的路径：pull/275/../../blob/main/a.md 按 blob 判定，不能伪装成放行的页面。
 //
 // 链接用 GFM 解析器（mdast-util-from-markdown + micromark-extension-gfm）提取，不手写正则切 Markdown：GitHub 渲染成
 // 什么链接，门禁就查什么链接。检查范围：
-//   - link / image / definition 节点的 url：行内链接、引用式定义、<…> 自动链接、GFM 裸 URL 自动链接；
+//   - link / image / definition 节点的 url：行内链接、引用式定义、<…> 自动链接、GFM 裸 URL 与 www. 自动链接；
 //   - html 节点里的 href / src；
 //   - 不会渲染成链接、但同样会被人照着点的地方：code / inlineCode 的文本，以及 frontmatter（YAML）里的每个字符串值。
 //     这些文本里从 `https://`、`http://`、`//` 起，到空白、非 ASCII 字符或下一个 `http(s)://` 为止算一个 URL，再去掉
@@ -49,6 +50,8 @@ const TEMPLATE_DESTINATIONS = {
 
 const PINNED = /^[0-9a-f]{40}$/;
 const PLACEHOLDER = /<[^>]*>|XXX|\*|^\.\.\.$/;
+/** pull/<N> 后面允许的 GitHub 子页。 */
+const PULL_SUBPAGES = ['files', 'commits', 'checks'];
 const ALLOWED_RXDB = '（仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）';
 /** 代码与 frontmatter 文本里 URL 的起点。 */
 const URL_START = /(?:https?:)?\/\//gi;
@@ -105,9 +108,19 @@ export function rxdbViolation(raw, literal = false) {
     if (!PINNED.test(ref ?? '')) return '文件引用没有钉 40 位提交 SHA';
     return PINNED_RXDB_COMMITS.includes(ref) ? undefined : '文件引用钉的提交不在登记名单里';
   }
-  if (route === undefined || (route === '' && rest.length === 1)) return undefined;
-  if ((route === 'pull' || route === 'issues') && /^\d+$/.test(rest[1] ?? '')) return undefined;
-  if (route === 'commit' && PINNED.test(rest[1] ?? '')) return undefined;
+  // 放行页面限定段数（末尾的 / 不算一段）：pull/<N> 后面只允许 PULL_SUBPAGES 里的子页，issues/<N>、commit/<SHA> 后面
+  // 不能再有路径。路径已经过 new URL 归一化，pull/275/../../blob/… 到这里已经是 blob/…
+  const segments = rest.at(-1) === '' ? rest.slice(0, -1) : rest;
+  const [page, id, ...tail] = segments.map(segment => segment.toLowerCase());
+  if (page === undefined) return undefined;
+  if (
+    page === 'pull' &&
+    /^\d+$/.test(id ?? '') &&
+    (tail.length === 0 || (tail.length === 1 && PULL_SUBPAGES.includes(tail[0])))
+  )
+    return undefined;
+  if (page === 'issues' && /^\d+$/.test(id ?? '') && tail.length === 0) return undefined;
+  if (page === 'commit' && PINNED.test(id ?? '') && tail.length === 0) return undefined;
   return unknown;
 }
 

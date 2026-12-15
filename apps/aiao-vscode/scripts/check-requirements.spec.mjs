@@ -105,6 +105,50 @@ test('钉了登记 SHA 的各种写法都通过；非文件引用只放行仓库
   );
 });
 
+test('GFM 的 www 自动链接也查', async () => {
+  assert.deepEqual(
+    await check(['见 www.github.com/aiao-io/rxdb/blob/main/a.md 与 www.github.com/aiao-io/rxdb/pull/1']),
+    [`docs/a.md:1: ${UNPINNED} → http://www.github.com/aiao-io/rxdb/blob/main/a.md`]
+  );
+});
+
+// 分类用 new URL().pathname 归一化之后的路径：带 .. 的写法看起来是放行的页面，浏览器打开的却是未钉提交的文件。
+test('带 .. 或 %2e%2e 的路径按归一化后的目标判定，不能伪装成放行的页面', async () => {
+  const urls = [
+    `${RXDB}/pull/275/../../blob/main/a.md`,
+    `${RXDB}/pull/275/%2e%2e/%2e%2e/blob/main/a.md`,
+    `${RXDB}/actions/runs/1/../../../blob/main/a.md`,
+    `${RXDB}/issues/9/../../tree/main`
+  ];
+  assert.deepEqual(
+    await check(urls.map(url => `[x](${url})`)),
+    urls.map((url, index) => `docs/a.md:${index + 1}: ${UNPINNED} → ${url}`)
+  );
+});
+
+// 放行页面限定段数：pull/<N> 后面只允许 GitHub 的子页（白名单），issues/<N>、commit/<SHA> 后面不允许再有路径。
+test('放行页面限定段数，pull 的子页走白名单，其余路径报无法识别', async () => {
+  const ok = [
+    `${PULL}/files`,
+    `${PULL}/commits`,
+    `${PULL}/checks`,
+    `${PULL}/`,
+    `${RXDB}/issues/9/`,
+    `${RXDB}/commit/${SHA}/`
+  ];
+  const bad = [
+    `${PULL}/blob/main/a.md`,
+    `${PULL}/files/extra`,
+    `${RXDB}/issues/9/blob/main/a.md`,
+    `${RXDB}/commit/${SHA}/blob/main/a.md`,
+    `${RXDB}/pull/abc`
+  ];
+  assert.deepEqual(
+    await check([...ok, ...bad].map(url => `[x](${url})`)),
+    bad.map((url, index) => `docs/a.md:${ok.length + index + 1}: ${UNKNOWN} → ${url}`)
+  );
+});
+
 test('钉住的 SHA 必须在登记名单里：拆分源 3e75ddd35 与模板来源 bc30421ef', () => {
   assert.deepEqual(PINNED_RXDB_COMMITS, [
     '3e75ddd35af44a056dc4794555642fde17c15e35',
