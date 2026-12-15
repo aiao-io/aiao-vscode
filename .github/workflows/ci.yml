@@ -7,14 +7,12 @@ name: CI
 #   browser：test-browser（真实 Chromium 的基准用例，US-413 本机档回显 P95 ≤ 300ms 照常判定：预热 5 次、100 个样本按最近秩法取 P95）
 #            与 aiao-vscode-e2e（Playwright 自带的 chromium）。
 #   verify-dev：verify-* 采证脚本连 `nx serve aiao-vscode`（4320），含 vivari / nodepod 托管运行时与 offline / export。
-#   verify-prod：同一批交互脚本连生产构建（带 ngsw Service Worker，localhost:4330，即 Pages 与 aiao-desktop 用的 dist/browser）。
+#   verify-prod：同一批脚本连生产构建（带 ngsw Service Worker，localhost:4330，即 Pages 与 aiao-desktop 用的 dist/browser），
+#                AIAO_VSCODE_EXPECT_NGSW=1：Markdown 与终端脚本先断言工作台页面由 ngsw 控制，再开 webview / 托管运行时。
 #   报告经 AIAO_VSCODE_REPORT_DIR 写到临时目录作为 artifact 上传，不改动已签入的 benchmarks/。
 #
-# 托管运行时只跑能装起来的模板：vivari 与 Nodepod 都排除 Angular 模板。
-#   - vivari：内置 pnpm 对 Angular 依赖（esbuild、lmdb、msgpackr-extract、@parcel/watcher）的构建脚本报
-#     ERR_PNPM_IGNORED_BUILDS，安装即失败（已签入的 benchmarks/browser-workbench-runtimes-vivari.json 同样是 angular 0/3），
-#     是产品缺陷，见 README 的 Known issues，修好后去掉 verify-*-vivari 目标里的 --templates。
-#   - Nodepod：报告的 Node v22.12.0 低于 Angular CLI 22 的要求，`ng serve` 拒绝启动（apps/aiao-vscode/README.md）。
+# 托管运行时：Nodepod 不跑 Angular 模板——它报告的 Node v22.12.0 低于 Angular CLI 22 的要求，`ng serve` 拒绝启动
+# （apps/aiao-vscode/README.md）。vivari 四个模板都跑。
 #
 # 只因缺凭据而不在 CI 跑的目标：
 #   - aiao-vscode:verify-github-auth：需要真实账号的 GITHUB_PAT。
@@ -230,6 +228,7 @@ jobs:
       # 4330 是部署配置（src/runtime-hosts/hosts.ts）里本地生产构建的工作台来源，vivari / Nodepod 宿主只接受表里的来源
       AIAO_VSCODE_VERIFY_URL: http://localhost:4330/
       AIAO_VSCODE_REPORT_DIR: ${{ github.workspace }}/verify-reports
+      AIAO_VSCODE_EXPECT_NGSW: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: setup
@@ -281,11 +280,19 @@ jobs:
         run: >-
           pnpm nx run-many -p aiao-vscode --parallel=1 --output-style=static
           -t verify-terminal verify-terminal-vivari verify-terminal-nodepod
+      - name: Verify runtimes (esbuild-wasm / WebContainer, vivari, Nodepod)
+        id: verify_runtimes
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        run: >-
+          pnpm nx run-many -p aiao-vscode --parallel=1 --output-style=static
+          -t verify-runtimes verify-runtimes-vivari verify-runtimes-nodepod
       - name: Stop production server
         if: ${{ always() && steps.server.outputs.pid != '' }}
         run: kill "${{ steps.server.outputs.pid }}" "${{ steps.server.outputs.hosts }}" || true
       - name: Upload verify reports
-        if: ${{ !cancelled() && (steps.verify_ui.outcome != 'skipped' || steps.verify_terminal.outcome != 'skipped') }}
+        if: >-
+          ${{ !cancelled() && (steps.verify_ui.outcome != 'skipped' || steps.verify_terminal.outcome != 'skipped'
+          || steps.verify_runtimes.outcome != 'skipped') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: verify-reports-prod
