@@ -65,6 +65,8 @@ export function createWorkbenchTerminal(host: HTMLElement, options: WorkbenchTer
   let starting: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
   let syncing: Promise<void> | undefined;
+  /** 排在已保存文件同步之后、还没写给运行时的 Shell 输入（见 shellInput）。 */
+  let pendingInput: Promise<void> | undefined;
   let projectOpening: Promise<void> | undefined;
   let projectStarting: Promise<void> | undefined;
   let epoch = 0;
@@ -160,6 +162,7 @@ export function createWorkbenchTerminal(host: HTMLElement, options: WorkbenchTer
     starting = undefined;
     closing = undefined;
     syncing = undefined;
+    pendingInput = undefined;
     projectOpening = undefined;
     projectStarting = undefined;
     exited = false;
@@ -223,6 +226,32 @@ export function createWorkbenchTerminal(host: HTMLElement, options: WorkbenchTer
   function showConflicts(): void {
     message.textContent = `终端更新了 ${[...conflicts].join('、')}；编辑器未保存内容已保留。`;
     message.hidden = false;
+  }
+
+  /**
+   * 把 Shell 输入交给运行时。已保存文件正在同步到运行时（syncing）或前面还有排队的输入时，排到它们之后再写：
+   * 「已保存」之后在终端里敲的命令必须读到刚保存的内容，而同步要先扫描容器文件系统再写入，比敲键慢。
+   * 没有同步在跑时直接写，不给回显加延迟；同步失败由 syncSaved 的调用方报告，输入照常写出。
+   */
+  function shellInput(data: string, isCurrent: () => boolean): void {
+    const write = (): Promise<void> => {
+      if (!isCurrent() || exited || !runtime) return Promise.resolve();
+      return runtime.write(data).catch(cause => {
+        if (isCurrent()) failure(cause);
+      });
+    };
+    // syncSaved() 跟到最新已保存版本同步完为止：连续保存两次时，第二次保存后的输入也要等第二次同步
+    const waits = [pendingInput, syncing ? syncSaved() : undefined].filter(wait => wait !== undefined);
+    if (!waits.length) {
+      void write();
+      return;
+    }
+    const queued = Promise.allSettled(waits)
+      .then(write)
+      .finally(() => {
+        if (pendingInput === queued) pendingInput = undefined;
+      });
+    pendingInput = queued;
   }
 
   function syncSaved(): Promise<void> {
@@ -294,10 +323,7 @@ export function createWorkbenchTerminal(host: HTMLElement, options: WorkbenchTer
     try {
       const mounted = await (options.createView ?? createTerminalView)(screen, {
         onData(data) {
-          if (isCurrent() && !exited)
-            void runtime?.write(data).catch(cause => {
-              if (isCurrent()) failure(cause);
-            });
+          if (isCurrent() && !exited) shellInput(data, isCurrent);
         },
         onResize(size) {
           if (isCurrent()) runtime?.resize(size);

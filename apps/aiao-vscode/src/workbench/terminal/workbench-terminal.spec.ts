@@ -222,6 +222,40 @@ describe('工作台交互终端', () => {
     expect(notice.hidden).toBe(true);
   });
 
+  // 「已保存」之后终端里敲的命令必须读到刚保存的内容：已保存文件同步到运行时还没完成时，Shell 输入排在同步之后，
+  // 并保持原有顺序（verify-terminal 在 CI 上偶发失败：保存后立刻 cat，读到的还是旧内容）。
+  it('保存后已保存文件同步到运行时之前，Shell 输入排队等同步完成，顺序不变', async () => {
+    const f = await fixture();
+    await f.terminal.show();
+    f.viewOptions.onData('a');
+    expect(f.runtime.write).toHaveBeenLastCalledWith('a');
+    let finishSync!: () => void;
+    f.runtime.sync.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          finishSync = resolve;
+        })
+    );
+    f.session.edit('main.js', 'from editor');
+    await f.session.save();
+    await vi.waitFor(() =>
+      expect(f.runtime.sync).toHaveBeenLastCalledWith(
+        expect.objectContaining({ files: expect.objectContaining({ 'main.js': 'from editor' }) })
+      )
+    );
+    f.viewOptions.onData('cat main.js');
+    f.viewOptions.onData('\r');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.runtime.write).toHaveBeenCalledTimes(1);
+    finishSync();
+    await vi.waitFor(() => expect(f.runtime.write).toHaveBeenCalledTimes(3));
+    expect(f.runtime.write).toHaveBeenNthCalledWith(1, 'a');
+    expect(f.runtime.write).toHaveBeenNthCalledWith(2, 'cat main.js');
+    expect(f.runtime.write).toHaveBeenNthCalledWith(3, '\r');
+    f.viewOptions.onData('b');
+    expect(f.runtime.write).toHaveBeenLastCalledWith('b');
+  });
+
   it('其他路径变更与相同内容不产生编辑冲突提示', async () => {
     const f = await fixture();
     await f.terminal.show();
