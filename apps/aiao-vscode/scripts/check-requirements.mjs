@@ -17,8 +17,10 @@
 //     这些文本里从 `https://`、`http://`、`//` 起，到空白、非 ASCII 字符或下一个 `http(s)://` 为止算一个 URL，再去掉
 //     末尾的 ASCII 标点。
 // 判定用 `new URL()`：协议相对的 `//…` 按 https 补全，host 不分大小写、`www.` 视为同一 host，路径前两段不分大小写等于
-// aiao-io/rxdb。GFM 的裸 URL 会把紧跟的非 ASCII 文字（`，已合并`、`」`）一起算进链接——GitHub 渲染出的就是这个坏链接，
-// 门禁照实报出来，提示在 URL 后面加空格或改用 <URL> / [文字](URL)。
+// aiao-io/rxdb。GFM 的裸 URL 与 www. 自动链接要遇到空白或 `<` 才结束，紧跟的非 ASCII 文字（`，已合并`、`」`）会被并进
+// href——GitHub 渲染出的就是这个坏链接（fixtures/github-gfm-autolinks.json 是 gh api markdown 的实测取样），门禁照实
+// 报出来，提示在 URL 后面加空格或改用 <URL> / [文字](URL)；被吞进同一个 href 的后续 URL（`A，B`）按代码文本的规则
+// 拆出来单独检查。
 // `*.template.md` 是模板：相对链接里带占位符（`<…>`、`XXX`、`*`、`...`）的跳过可达性检查，其余相对链接按模板复制到的
 // 目录解析（TEMPLATE_DESTINATIONS），照模板新建的文件落地后才不是死链。rxdb 链接的 SHA 检查对模板一样生效。
 import { fromMarkdown } from 'mdast-util-from-markdown';
@@ -212,6 +214,18 @@ const exists = path =>
   );
 
 /**
+ * 一段 Markdown 里 GitHub 会渲染成链接的 URL（link / image / definition，不含 html、代码与 frontmatter），
+ * 用来和 GitHub 的实际渲染取样核对。
+ * @param {string} text Markdown 原文
+ * @returns {string[]}
+ */
+export function renderedLinks(text) {
+  return collectLinks('', text, [])
+    .filter(link => link.kind !== 'other')
+    .map(link => link.url);
+}
+
+/**
  * 检查需求目录下全部 Markdown 的链接。
  * @param {string} root 仓库根
  * @param {readonly string[]} roots 需求根目录（相对 root）
@@ -227,6 +241,12 @@ export async function checkRequirementLinks(root, roots) {
       for (const { url, line, kind } of collectLinks(name, await readFile(file, 'utf8'), fileErrors)) {
         const violation = rxdbViolation(url, kind === 'literal');
         if (violation) fileErrors.push(`${name}:${line}: aiao-io/rxdb ${violation} → ${url}`);
+        // 裸 URL 把后文并进了 href：被吞进去的后续 URL 拆出来单独检查（第一个就是 href 本身，上面已经判过）
+        if (kind === 'literal' && /\P{ASCII}/u.test(url))
+          for (const { url: swallowed } of textUrls(url).slice(1)) {
+            const inner = rxdbViolation(swallowed);
+            if (inner) fileErrors.push(`${name}:${line}: aiao-io/rxdb ${inner} → ${swallowed}`);
+          }
         if (violation !== null || kind !== 'markdown') continue;
         if (url.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//')) continue;
         const path = safeDecode(url.split('#')[0]);

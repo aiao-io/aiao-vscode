@@ -1,10 +1,10 @@
 // 通过 pnpm nx run aiao-vscode:scripts-test 运行。
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkRequirementLinks, PINNED_RXDB_COMMITS, REQUIREMENT_ROOTS } from './check-requirements.mjs';
+import { checkRequirementLinks, PINNED_RXDB_COMMITS, renderedLinks, REQUIREMENT_ROOTS } from './check-requirements.mjs';
 
 const SHA = '3e75ddd35af44a056dc4794555642fde17c15e35';
 const RXDB = 'https://github.com/aiao-io/rxdb';
@@ -223,12 +223,35 @@ test('中文正文紧跟裸 URL 时报出 GitHub 渲染出的坏链接，留空�
   );
 });
 
-test('两个 URL 用 ，或 、相连：GitHub 渲染成一个坏链接，报出来；第二个没钉 SHA 的不会漏', async () => {
+test('两个 URL 用 ，或 、相连：GitHub 渲染成一个坏链接，报出来；被吞进去的第二个 rxdb URL 拆出来单独检查', async () => {
   const pinned = `${RXDB}/blob/${SHA}/a.md`;
-  assert.deepEqual(await check([`${pinned}，${RXDB}/blob/main/b.md`, `${pinned}、${RXDB}/blob/main/c.md`]), [
-    `docs/a.md:1: ${SWALLOWED} → ${pinned}，${RXDB}/blob/main/b.md`,
-    `docs/a.md:2: ${SWALLOWED} → ${pinned}、${RXDB}/blob/main/c.md`
-  ]);
+  assert.deepEqual(
+    await check([
+      `${pinned}，${RXDB}/blob/main/b.md`,
+      `${pinned}、${RXDB}/blob/main/c.md`,
+      `${RXDB}/commit/${SHA}、${PULL} 都已合并`,
+      `https://example.com/x，${RXDB}/blob/main/d.md`
+    ]),
+    [
+      `docs/a.md:1: ${SWALLOWED} → ${pinned}，${RXDB}/blob/main/b.md`,
+      `docs/a.md:1: ${UNPINNED} → ${RXDB}/blob/main/b.md`,
+      `docs/a.md:2: ${SWALLOWED} → ${pinned}、${RXDB}/blob/main/c.md`,
+      `docs/a.md:2: ${UNPINNED} → ${RXDB}/blob/main/c.md`,
+      `docs/a.md:3: ${SWALLOWED} → ${RXDB}/commit/${SHA}、${PULL}`,
+      `docs/a.md:4: ${UNPINNED} → ${RXDB}/blob/main/d.md`
+    ]
+  );
+});
+
+// GitHub 实际渲染的取样（gh api markdown，取样日期见 fixture）：提取出的链接必须和 GitHub 渲染出的 href 一致，
+// 包括裸 URL 后面紧跟的中文、全角标点被并进 href 的情况。
+test('提取出的链接与 GitHub 实际渲染的 href 一致（fixture）', async () => {
+  const fixture = JSON.parse(await readFile(join(import.meta.dirname, 'fixtures/github-gfm-autolinks.json'), 'utf8'));
+  assert.equal(fixture.sampledAt, '2026-12-15');
+  for (const { text, html } of fixture.samples) {
+    const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map(match => decodeURI(match[1].replaceAll('&amp;', '&')));
+    assert.deepEqual(renderedLinks(text), hrefs, text);
+  }
 });
 
 test('URL 里配对的括号与以 _ 结尾的文件名不被误去掉', async () => {
