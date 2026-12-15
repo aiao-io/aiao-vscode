@@ -45,8 +45,22 @@ test('本仓库的 reusable workflow（./.github/…）豁免', () => {
   assert.deepEqual(offenders, []);
 });
 
-test('docker:// 形式的 uses 不适用 commit SHA 规则', () => {
-  assert.deepEqual(findUnpinnedUses('ci.yml', ['      - uses: docker://alpine:3.20']), []);
+// 镜像 tag 和 git tag 一样能被重新指向：docker:// 引用必须钉 @sha256 digest。
+test('docker:// 引用必须带 @sha256:<64 位十六进制>', () => {
+  const digest = `docker://alpine:3.20@sha256:${'a'.repeat(64)}`;
+  assert.deepEqual(findUnpinnedUses('ci.yml', [`      - uses: ${digest}`]), []);
+  assert.deepEqual(
+    findUnpinnedUses('ci.yml', [
+      '      - uses: docker://alpine:3.20',
+      '      - uses: docker://alpine:latest',
+      `      - uses: docker://alpine@sha256:${'a'.repeat(63)}`
+    ]),
+    [
+      'ci.yml:1 -> docker://alpine:3.20',
+      'ci.yml:2 -> docker://alpine:latest',
+      `ci.yml:3 -> docker://alpine@sha256:${'a'.repeat(63)}`
+    ]
+  );
 });
 
 test('完全没有 ref 的 uses 也是可变引用', () => {
