@@ -60,7 +60,7 @@
     "esbuild-wasm": "0.28.2",
     "fflate": "0.8.4",
     "happy-dom": "21.0.4",
-    "jsdom": "~22.1.0",
+    "jsdom": "~31.2.0",
     "playwright": "^1.66.0",
     "typescript": "6.0.3",
     "vitest": "4.1.11",
