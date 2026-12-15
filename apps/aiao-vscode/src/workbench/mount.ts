@@ -271,6 +271,8 @@ export function mountWorkbench(
   let autoExpandTimer: ReturnType<typeof setTimeout> | null = null;
   let autoExpandTarget: string | null = null;
   let contextMenu: HTMLElement | null = null;
+  /** 已打开菜单的条目构造函数：随 renderActionState 刷新禁用状态。 */
+  let contextMenuEntries: ((ownOperations: number) => readonly MenuEntry[]) | null = null;
   let gitStatus: WorkbenchStatus | null = null;
   let persistedState = '';
   let unrestoredProject: string | null = null;
@@ -1829,20 +1831,40 @@ export function mountWorkbench(
   function closeContextMenu(): void {
     contextMenu?.remove();
     contextMenu = null;
+    contextMenuEntries = null;
   }
 
+  /**
+   * 已打开菜单的可用状态随工作台状态刷新：条目的禁用状态若只在打开那一刻算一次，忙碌期间（比如重新运行预览后的
+   * Git 刷新）打开的菜单就一直禁用，忙碌结束了也点不了。只更新 disabled，条目本身与焦点不动。
+   */
+  function refreshContextMenu(): void {
+    if (!contextMenu || !contextMenuEntries) return;
+    for (const entry of contextMenuEntries(0)) {
+      if ('separator' in entry || !entry.id) continue;
+      const item = contextMenu.querySelector<HTMLButtonElement>(`[data-menu-id="${CSS.escape(entry.id)}"]`);
+      if (item) item.disabled = entry.disabled ?? false;
+    }
+  }
+
+  /**
+   * 弹出菜单。entries 传条目构造函数时，菜单打开后随 renderActionState 重新计算禁用状态（见 refreshContextMenu）；
+   * 构造函数在 action() 里调用，打开时按自身占用 1 个进行中操作计算。
+   */
   function showContextMenu(
     position: { x: number; y: number },
-    entries: readonly MenuEntry[],
+    entries: readonly MenuEntry[] | ((ownOperations: number) => readonly MenuEntry[]),
     anchor?: HTMLElement
   ): void {
     closeContextMenu();
+    const build = typeof entries === 'function' ? entries : null;
+    const list = typeof entries === 'function' ? entries(1) : entries;
     // 编辑器标签菜单由 Dockview 管理，弹出前清掉避免叠层
     for (const menu of root.querySelectorAll('.wb-context-menu')) menu.remove();
     const menu = document.createElement('div');
     menu.className = 'wb-context-menu';
     menu.setAttribute('role', 'menu');
-    for (const entry of entries) {
+    for (const entry of list) {
       if ('separator' in entry) {
         const separator = document.createElement('div');
         separator.className = 'wb-context-menu-sep';
@@ -1898,6 +1920,7 @@ export function mountWorkbench(
     if (viewport && bounds.bottom > viewport.innerHeight)
       menu.style.top = `${Math.max(0, viewport.innerHeight - bounds.height - 4)}px`;
     contextMenu = menu;
+    contextMenuEntries = build;
   }
 
   /** 状态栏缩进选择器：应用到全部打开的编辑器（VS Code 的设置级行为）。 */
@@ -2299,6 +2322,7 @@ export function mountWorkbench(
     commitControl.title = commitLabel;
     element<HTMLButtonElement>('[data-action="workspace"]').disabled =
       initializing || (busy && previewPhase !== 'compiling');
+    refreshContextMenu();
   }
   async function newProject(): Promise<void> {
     requireIndependentProject();
@@ -2540,84 +2564,97 @@ export function mountWorkbench(
     focusEditor(target.path);
     renderActionState();
   }
+  /**
+   * 标题菜单的条目。ownOperations 是调用时自身占用的进行中操作数：菜单打开时 action() 已把这次打开计入，传 1；
+   * 菜单打开后随 renderActionState 刷新时传 0。
+   */
+  function titleMenuEntries(ownOperations: number): MenuEntry[] {
+    const busy =
+      initializing || (session.state.busy && previewPhase !== 'compiling') || pendingOperations > ownOperations;
+    const switchBusy = projectSwitchBusy(ownOperations);
+    const editable = !!session.state.projectId && !busy;
+    return [
+      { label: '新建项目', id: 'new-project', action: newProject, disabled: switchBusy },
+      {
+        label: '打开最近项目…',
+        id: 'open-recent',
+        action: () => showRecentProjects(element('[data-action="title-menu"]')),
+        disabled: switchBusy,
+        keybinding: 'Ctrl + R'
+      },
+      {
+        label: '导入文件夹（副本）…',
+        id: 'open-folder',
+        action: openFolder,
+        disabled: switchBusy || (!options.embedded && !('showDirectoryPicker' in window))
+      },
+      ...(options.githubApi ?
+        [{ label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: switchBusy }]
+      : []),
+      { label: '导入项目', id: 'import', action: importProject, disabled: switchBusy },
+      { label: '导出项目', id: 'export', action: exportProject, disabled: !editable },
+      ...desktopFileMenus(busy),
+      { separator: true },
+      { label: '保存当前文件', id: 'save', action: saveCurrent, disabled: !editable },
+      {
+        label: options.desktopFolder ? '保存全部' : '保存全部并预览',
+        id: 'save-all',
+        action: saveAll,
+        disabled: !editable
+      },
+      {
+        label: '打开终端',
+        id: 'terminal',
+        action: () => docking.showTool('terminal'),
+        disabled: !editable,
+        keybinding: 'Ctrl + `'
+      }
+    ];
+  }
+
+  /** 工作区菜单的条目；ownOperations 同 titleMenuEntries。 */
+  function workspaceMenuEntries(ownOperations: number): MenuEntry[] {
+    const busy = projectSwitchBusy(ownOperations);
+    return [
+      ...projects.map(item => ({
+        label: item.name,
+        checked: item.id === session.state.projectId,
+        id: `project:${item.id}`,
+        action: () => openProject(item.id),
+        disabled: busy
+      })),
+      ...(projects.length > 0 ? ([{ separator: true }] as const) : []),
+      {
+        label: '打开最近项目…',
+        id: 'open-recent',
+        action: () => showRecentProjects(element('[data-action="workspace"]')),
+        disabled: busy,
+        keybinding: 'Ctrl + R'
+      },
+      {
+        label: '导入文件夹（副本）…',
+        id: 'open-folder',
+        action: openFolder,
+        disabled: busy || (!options.embedded && !('showDirectoryPicker' in window))
+      },
+      ...(options.githubApi ?
+        [{ label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: busy }]
+      : []),
+      { label: '新建项目', id: 'new-project', action: newProject, disabled: busy },
+      { label: '导入项目', id: 'import', action: importProject, disabled: busy },
+      ...desktopFileMenus(busy)
+    ];
+  }
+
   const operations: Record<string, () => Promise<unknown> | void> = {
     'remote-conflicts': showRemoteConflict,
     'title-menu': () => {
       const rectangle = element('[data-action="title-menu"]').getBoundingClientRect();
-      // action() 在调用前已把本次菜单打开计为进行中操作；排除这一笔，只有另有操作在跑才算忙。
-      const busy = initializing || (session.state.busy && previewPhase !== 'compiling') || pendingOperations > 1;
-      const switchBusy = projectSwitchBusy(1);
-      const editable = !!session.state.projectId && !busy;
-      showContextMenu({ x: rectangle.left, y: rectangle.bottom }, [
-        { label: '新建项目', id: 'new-project', action: newProject, disabled: switchBusy },
-        {
-          label: '打开最近项目…',
-          id: 'open-recent',
-          action: () => showRecentProjects(element('[data-action="title-menu"]')),
-          disabled: switchBusy,
-          keybinding: 'Ctrl + R'
-        },
-        {
-          label: '导入文件夹（副本）…',
-          id: 'open-folder',
-          action: openFolder,
-          disabled: switchBusy || (!options.embedded && !('showDirectoryPicker' in window))
-        },
-        ...(options.githubApi ?
-          [{ label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: switchBusy }]
-        : []),
-        { label: '导入项目', id: 'import', action: importProject, disabled: switchBusy },
-        { label: '导出项目', id: 'export', action: exportProject, disabled: !editable },
-        ...desktopFileMenus(busy),
-        { separator: true },
-        { label: '保存当前文件', id: 'save', action: saveCurrent, disabled: !editable },
-        {
-          label: options.desktopFolder ? '保存全部' : '保存全部并预览',
-          id: 'save-all',
-          action: saveAll,
-          disabled: !editable
-        },
-        {
-          label: '打开终端',
-          id: 'terminal',
-          action: () => docking.showTool('terminal'),
-          disabled: !editable,
-          keybinding: 'Ctrl + `'
-        }
-      ]);
+      showContextMenu({ x: rectangle.left, y: rectangle.bottom }, titleMenuEntries);
     },
     workspace: () => {
       const rectangle = element('[data-action="workspace"]').getBoundingClientRect();
-      const busy = projectSwitchBusy(1);
-      showContextMenu({ x: rectangle.left, y: rectangle.bottom }, [
-        ...projects.map(item => ({
-          label: item.name,
-          checked: item.id === session.state.projectId,
-          id: `project:${item.id}`,
-          action: () => openProject(item.id),
-          disabled: busy
-        })),
-        ...(projects.length > 0 ? ([{ separator: true }] as const) : []),
-        {
-          label: '打开最近项目…',
-          id: 'open-recent',
-          action: () => showRecentProjects(element('[data-action="workspace"]')),
-          disabled: busy,
-          keybinding: 'Ctrl + R'
-        },
-        {
-          label: '导入文件夹（副本）…',
-          id: 'open-folder',
-          action: openFolder,
-          disabled: busy || (!options.embedded && !('showDirectoryPicker' in window))
-        },
-        ...(options.githubApi ?
-          [{ label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: busy }]
-        : []),
-        { label: '新建项目', id: 'new-project', action: newProject, disabled: busy },
-        { label: '导入项目', id: 'import', action: importProject, disabled: busy },
-        ...desktopFileMenus(busy)
-      ]);
+      showContextMenu({ x: rectangle.left, y: rectangle.bottom }, workspaceMenuEntries);
     },
     'new-project': newProject,
     terminal: () => docking.showTool('terminal'),
