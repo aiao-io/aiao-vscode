@@ -95,6 +95,7 @@ test('钉了登记 SHA 的各种写法都通过；非文件引用只放行仓库
 });
 
 // 裸 URL 后面紧跟的标点、CJK 右括号 / 右引号和 markdown 强调符号不算 URL：分类前就去掉，分类与报错用同一个 URL。
+// （J 的用例，按 M 的分词规则保留。）
 test('裸 URL 结尾的标点与强调符号不算进链接，合法引用不误报', async () => {
   const pull = 'https://github.com/aiao-io/rxdb/pull/275';
   const root = await fixture({
@@ -120,6 +121,69 @@ test('裸 URL 结尾的标点与强调符号不算进链接，合法引用不误
   ]);
 });
 
+// 分词按 GFM 自动链接：URL 只由 RFC 3986 的 ASCII 字符组成，遇到非 ASCII（全角标点、CJK 括号与引号、中文正文）就截止。
+// 排除字符表的补法会把 URL 后面紧跟的中文和下一个 URL 吞进来：既漏判（第二个 URL 没检查）又误报。
+test('中文正文紧跟 URL 时截在非 ASCII 字符处，不吞后文', async () => {
+  const pull = 'https://github.com/aiao-io/rxdb/pull/275';
+  const root = await fixture({
+    'docs/a.md': [
+      `${pull}，已合并到 main`,
+      `${pull}。后续`,
+      `https://github.com/aiao-io/rxdb/tree/${SHA}，里面有实现`,
+      `https://github.com/aiao-io/rxdb/commit/${SHA}、${pull} 都已合并`,
+      `“${pull}”`,
+      `‘https://github.com/aiao-io/rxdb/pull/276’`,
+      `（${pull}）里`,
+      `「${pull}」中提到`
+    ].join('\n')
+  });
+  assert.deepEqual(await checkRequirementLinks(root, ['docs']), []);
+});
+
+test('两个 URL 用 ，或 、相连时各自检查，第二个没钉 SHA 也报出来', async () => {
+  const pinned = `https://github.com/aiao-io/rxdb/blob/${SHA}/a.md`;
+  const root = await fixture({
+    'docs/a.md': [
+      `${pinned}，https://github.com/aiao-io/rxdb/blob/main/b.md`,
+      `${pinned}、https://github.com/aiao-io/rxdb/blob/main/c.md`
+    ].join('\n')
+  });
+  assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/b.md',
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/c.md'
+  ]);
+});
+
+// 括号配平：URL 里成对的 (…) 保留，只有多出来的右括号才是外面的标点；文件名里的 _ 不是强调符号。
+test('URL 里配对的括号与以 _ 结尾的文件名不被误去掉', async () => {
+  const root = await fixture({
+    'docs/a.md': [
+      'https://github.com/aiao-io/rxdb/blob/main/docs/a_(b).md',
+      '[行内](https://github.com/aiao-io/rxdb/blob/main/c_(d).md)',
+      'https://github.com/aiao-io/rxdb/blob/main/foo_.md',
+      `https://github.com/aiao-io/rxdb/blob/${SHA}/foo_.md`
+    ].join('\n')
+  });
+  assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/docs/a_(b).md',
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/c_(d).md',
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/foo_.md'
+  ]);
+});
+
+test('_https://… 强调前缀照样扫到，foo_https://… 这种前面是单词字符的不扫', async () => {
+  const root = await fixture({
+    'docs/a.md': [
+      '_https://github.com/aiao-io/rxdb/blob/main/y.md_',
+      'foo_https://github.com/aiao-io/rxdb/blob/main/x.md',
+      'foohttps://github.com/aiao-io/rxdb/blob/main/z.md'
+    ].join('\n')
+  });
+  assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/y.md'
+  ]);
+});
+
 test('模板里带占位符的 rxdb 链接跳过可达性，但 SHA 检查不跳过', async () => {
   const root = await fixture({
     'docs/x.template.md': [
@@ -128,7 +192,8 @@ test('模板里带占位符的 rxdb 链接跳过可达性，但 SHA 检查不跳
     ].join('\n')
   });
   assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
-    'docs/x.template.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/<sha>/a.md'
+    // `<` 不是 URL 字符，占位符处截止；截下来的 …/blob/ 没有钉 SHA，照样报
+    'docs/x.template.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/'
   ]);
 });
 
