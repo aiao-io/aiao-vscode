@@ -1,0 +1,76 @@
+name: '🐛 Bug report'
+description: 'Report a reproducible defect in Aiao Code so we can investigate it'
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Reproduction steps and environment details help us investigate quickly.
+        Search [existing issues](https://github.com/aiao-io/aiao-vscode/issues) before submitting to avoid duplicates.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Editor (CodeMirror / Monaco)
+        - Layout and views
+        - Preview (esbuild-wasm)
+        - Terminal and runtimes (WebContainer / vivari / Nodepod)
+        - Git and GitHub
+        - Markdown extension
+        - Offline / Service Worker
+        - Embedded in Aiao Desktop
+        - Export
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the current behavior and the behavior you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Provide the smallest set of steps, starting from a new project created with a built-in template when possible.
+      placeholder: |
+        1. Create a project with the React template ...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - Where: https://vscode.aiao.io / Aiao Desktop / local build (commit):
+        - Browser and version:
+        - Runtime (esbuild-wasm / WebContainer / vivari / Nodepod):
+        - Template (vanilla / react / vue / angular):
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or stack trace
+      description: Paste the workbench output / problems panel, the terminal output, or the browser console.
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and confirmed this is not a duplicate.
+          required: true
+        - label: I included reproduction steps.
+          required: true

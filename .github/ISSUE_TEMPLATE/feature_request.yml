@@ -1,0 +1,47 @@
+name: '✨ Feature request'
+description: 'Suggest a feature or improvement for Aiao Code'
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion. Describe the problem you want to solve as well as the behavior you have in mind.
+        Search [existing issues](https://github.com/aiao-io/aiao-vscode/issues) and the [roadmap](https://github.com/aiao-io/aiao-vscode/blob/main/apps/aiao-vscode/requirements/roadmap.md) before submitting.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What problem do you encounter and in which context?
+      placeholder: When I use ... I cannot ... because ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      multiple: true
+      options:
+        - Editor and layout
+        - Preview and templates
+        - Terminal and runtimes
+        - Git and GitHub
+        - Extensions
+        - Aiao Desktop integration
+        - Documentation
+    validations:
+      required: true
