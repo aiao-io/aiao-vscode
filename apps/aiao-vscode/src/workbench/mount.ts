@@ -67,6 +67,7 @@ import {
 } from './workbench-dialog.js';
 import type { WorkbenchDiffHandle } from './workbench-diff.js';
 import { createWorkbenchDockview } from './workbench-dockview.js';
+import { patchChildren } from './workbench-dom-patch.js';
 import {
   buildExplorerRows,
   explorerActiveAncestor,
@@ -81,6 +82,7 @@ import {
   createExplorerInputRow,
   createExplorerPane,
   createExplorerRow,
+  explorerNodeKey,
   type ExplorerRowContext
 } from './workbench-explorer-view.js';
 import { createCodicon, createFileIcon, type CodiconName } from './workbench-icons.js';
@@ -1267,8 +1269,7 @@ export function mountWorkbench(
       loginButton.onclick = () => void openGitHubLogin();
       welcome.append(loginButton);
     }
-    const pane = explorerPane('no-folder', '无打开的文件夹');
-    if (!collapsedSections.has('no-folder')) pane.append(welcome);
+    explorerPane('no-folder', '无打开的文件夹', [], () => [welcome]);
   }
 
   function openGitHubLogin(): Promise<void> {
@@ -1479,15 +1480,19 @@ export function mountWorkbench(
     return buildExplorerRows(Object.keys(session.state.files), { collapsed: collapsedFolders, compact: true });
   }
 
-  /** 区块头：可折叠，悬停 / 聚焦该区块时显示区块级动作。 */
-  function explorerPane(key: string, label: string, actions: HTMLButtonElement[] = []): HTMLElement {
+  /**
+   * 区块头（可折叠，悬停 / 聚焦该区块时显示区块级动作）与正文，按节点 key 原地更新而不是整体替换：
+   * 会话更新与 Git 刷新随时会重新渲染，拖放途中把落点节点换掉，drop 就落在脱离 DOM 的旧节点上
+   * （详见 workbench-dom-patch.ts）。折叠的区块正文为空。
+   */
+  function explorerPane(key: string, label: string, actions: HTMLButtonElement[], body: () => Node[]): void {
     const id = sectionId(key);
     const view = docking.views.getView(id);
-    const fresh = createExplorerPane(key, label, collapsedSections.has(key), actions, () => toggleSection(key));
-    view.header.replaceChildren(...fresh.header.childNodes);
-    view.element.replaceChildren();
+    const collapsed = collapsedSections.has(key);
+    const fresh = createExplorerPane(key, label, collapsed, actions, () => toggleSection(key));
+    patchChildren(view.header, [...fresh.header.childNodes], explorerNodeKey);
+    patchChildren(view.element, collapsed ? [] : body(), explorerNodeKey);
     docking.views.setTitle(id, label);
-    return view.element;
   }
 
   /** 打开的编辑器行：与资源管理器行同样的图标与选中语义，关闭按钮在行首。 */
@@ -1712,26 +1717,34 @@ export function mountWorkbench(
       parts.slice(0, -1).forEach((_, index) => collapsedFolders.delete(parts.slice(0, index + 1).join('/')));
     }
     if (docking.views.isVisible('open-editors') && state.tabs.length) {
-      const pane = explorerPane('open-editors', '打开的编辑器', [
-        createExplorerAction('close-all-editors', '关闭全部编辑器', 'close-all')
-      ]);
-      if (!collapsedSections.has('open-editors')) pane.append(...state.tabs.map(openEditorRow));
+      explorerPane(
+        'open-editors',
+        '打开的编辑器',
+        [createExplorerAction('close-all-editors', '关闭全部编辑器', 'close-all')],
+        () => state.tabs.map(openEditorRow)
+      );
     }
     if (creatingFile || creatingFolder) collapsedSections.delete('workspace');
     const projectName = projects.find(item => item.id === state.projectId)?.name ?? '项目';
-    const pane = explorerPane('workspace', projectName, [
-      createExplorerAction('new-file', '新建文件...', 'new-file'),
-      createExplorerAction('new-folder', '新建文件夹...', 'new-folder'),
-      createExplorerAction('refresh-tree', '刷新资源管理器', 'refresh'),
-      createExplorerAction('collapse-tree', '在资源管理器中折叠文件夹', 'collapse-all')
-    ]);
+    explorerPane(
+      'workspace',
+      projectName,
+      [
+        createExplorerAction('new-file', '新建文件...', 'new-file'),
+        createExplorerAction('new-folder', '新建文件夹...', 'new-folder'),
+        createExplorerAction('refresh-tree', '刷新资源管理器', 'refresh'),
+        createExplorerAction('collapse-tree', '在资源管理器中折叠文件夹', 'collapse-all')
+      ],
+      () => workspaceRows(state)
+    );
     if (renamingProject && project)
       docking.views.getView('workspace').header.replaceChildren(projectRenameRow(project));
-    if (collapsedSections.has('workspace')) {
-      if (dragPath) applyTreeDropFeedback(pendingDrop, dropFeedbackKey);
-      syncTreeTabIndexes();
-      return;
-    }
+    if (dragPath) applyTreeDropFeedback(pendingDrop, dropFeedbackKey);
+    syncTreeTabIndexes();
+  }
+
+  /** 工作区区块的正文：可见的树行，加上新建输入行与重命名行。 */
+  function workspaceRows(state: WorkbenchState): Node[] {
     const rows = visibleRows();
     const selected = treeFocusPath && rows.some(row => row.key === treeFocusPath) ? treeFocusPath : state.activePath;
     const context: ExplorerRowContext = {
@@ -1744,13 +1757,13 @@ export function mountWorkbench(
       : creatingFolder ? 'folder'
       : null;
     const insertion = creating ? explorerInsertion(rows, creatingParent, creating) : null;
+    const nodes: Node[] = [];
     for (const [index, row] of rows.entries()) {
-      if (creating && insertion?.index === index) pane.append(newEntryRow(insertion.level, creating));
-      pane.append(row.key === renamingPath ? renameRow(row) : explorerRowElement(row, context));
+      if (creating && insertion?.index === index) nodes.push(newEntryRow(insertion.level, creating));
+      nodes.push(row.key === renamingPath ? renameRow(row) : explorerRowElement(row, context));
     }
-    if (creating && insertion && insertion.index >= rows.length) pane.append(newEntryRow(insertion.level, creating));
-    if (dragPath) applyTreeDropFeedback(pendingDrop, dropFeedbackKey);
-    syncTreeTabIndexes();
+    if (creating && insertion && insertion.index >= rows.length) nodes.push(newEntryRow(insertion.level, creating));
+    return nodes;
   }
 
   /** 移动树焦点并按 VS Code 语义打开文件；选择只预览，不抢走树内焦点。 */

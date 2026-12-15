@@ -775,6 +775,31 @@ describe('VS Code 风格工作台', () => {
     expect(host.querySelector('.wb-diff .cm-editor')).toBeNull();
   });
 
+  // Chromium 把 drop 派给最后一次 dragover 命中的节点：会话更新若把资源管理器的区块标题 / 行整体换掉，
+  // 正在进行的拖放（视图移动、树内移动）就落在已脱离 DOM 的旧节点上，落点收不到 drop。
+  it('会话更新后资源管理器区块标题和行保留原节点，只更新变化的部分', async () => {
+    const { host, handle } = fixture();
+    await handle.ready;
+    const section = host.querySelector<HTMLElement>('[data-tree-section="workspace"]')!;
+    const label = treeRow(host, 'src/label.ts');
+    const folder = treeRow(host, 'src');
+    expect(label.getAttribute('aria-current')).toBe('false');
+    handle.session.select('src/label.ts');
+    expect(host.querySelector('[data-tree-section="workspace"]')).toBe(section);
+    expect(treeRow(host, 'src')).toBe(folder);
+    expect(treeRow(host, 'src/label.ts')).toBe(label);
+    expect(label.getAttribute('aria-current')).toBe('true');
+    expect(section.isConnected && label.isConnected).toBe(true);
+    section.click();
+    expect(host.querySelector('[data-tree-section="workspace"]')).toBe(section);
+    expect(section.getAttribute('aria-expanded')).toBe('false');
+    expect(label.isConnected).toBe(false);
+    section.click();
+    expect(section.getAttribute('aria-expanded')).toBe('true');
+    treeRow(host, 'src/main.ts').click();
+    expect(handle.session.state.activePath).toBe('src/main.ts');
+  });
+
   it('树内单击替换同组预览，双击后固定，编辑草稿不会被后续浏览替换', async () => {
     const { host, handle } = fixture(true, '/browser-workbench-assets/', undefined, [], {
       ...files,
