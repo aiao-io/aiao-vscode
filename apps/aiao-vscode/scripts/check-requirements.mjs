@@ -34,11 +34,14 @@ const TEMPLATE_DESTINATIONS = {
 
 const LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 /**
- * 指向 aiao-io/rxdb 的 URL（协议可省）：止于空白、括号、方括号、引号、反引号与全角标点；模板占位符 `<…>` 算在 URL 里，
- * 所以尖括号自动链接的收尾 `>` 不会被吞进去。仓库名后面紧跟字母、数字、`.`、`-` 的是别的仓库（如 rxdb-tools）。
+ * 指向 aiao-io/rxdb 的 URL（协议可省）：止于空白、括号、方括号、花括号、引号（含弯引号）、反引号、CJK 标点与全角标点；
+ * 模板占位符 `<…>` 算在 URL 里，所以尖括号自动链接的收尾 `>` 不会被吞进去。仓库名后面紧跟字母、数字、`.`、`-` 的是
+ * 别的仓库（如 rxdb-tools）。
  */
 const RXDB_URL =
-  /(?:https?:\/\/)?(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(?![\w.-])(?:<[^<>\s]*>|[^\s<>()[\]"'`\u3000-\u303f\uff00-\uffef])*/gi;
+  /(?:https?:\/\/)?(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(?![\w.-])(?:<[^<>\s]*>|[^\s<>()[\]{}"'`\u2018-\u201f\u3000-\u303f\uff00-\uffef])*/gi;
+/** 裸 URL 后面紧跟的 ASCII 标点与 markdown 强调符号（`*`、`_`、`~`）不算 URL：分类前去掉，分类与报错用同一个 URL。 */
+const TRAILING = /[.,;:!?*_~]+$/;
 const RXDB_PARTS = /^(?:https?:\/\/)?(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(.*)$/i;
 const FILE_ROUTE = /^\/(?:blob|tree|raw)\/([^/?#]*)/i;
 /** 放行的非文件引用：仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>（后面可带子路径、锚点、查询）。 */
@@ -102,7 +105,7 @@ export async function checkRequirementLinks(root, roots) {
       const template = file.endsWith('.template.md');
       const text = await readFile(file, 'utf8');
       for (const [match] of text.matchAll(RXDB_URL)) {
-        const url = match.replace(/[.,;:!?]+$/, '');
+        const url = match.replace(TRAILING, '');
         const violation = rxdbViolation(url);
         if (violation) errors.push(`${name}: aiao-io/rxdb ${violation} → ${url}`);
       }

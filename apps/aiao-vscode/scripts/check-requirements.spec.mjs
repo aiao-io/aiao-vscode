@@ -94,6 +94,32 @@ test('钉了登记 SHA 的各种写法都通过；非文件引用只放行仓库
   ]);
 });
 
+// 裸 URL 后面紧跟的标点、CJK 右括号 / 右引号和 markdown 强调符号不算 URL：分类前就去掉，分类与报错用同一个 URL。
+test('裸 URL 结尾的标点与强调符号不算进链接，合法引用不误报', async () => {
+  const pull = 'https://github.com/aiao-io/rxdb/pull/275';
+  const root = await fixture({
+    'docs/a.md': [
+      `见 ${pull}.`,
+      `${pull}, 已合并`,
+      `https://github.com/aiao-io/rxdb/commit/${SHA}.`,
+      `https://github.com/aiao-io/rxdb/tree/${SHA}.`,
+      `「${pull}」`,
+      `【${pull}】`,
+      `**${pull}**`,
+      `_${pull}_`,
+      `${pull}！`,
+      `“${pull}”`,
+      `‘${pull}’；`,
+      `(${pull})`,
+      `${pull}?`,
+      `https://github.com/aiao-io/rxdb/blob/main/a.md**`
+    ].join('\n')
+  });
+  assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
+    'docs/a.md: aiao-io/rxdb 文件引用没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/a.md'
+  ]);
+});
+
 test('模板里带占位符的 rxdb 链接跳过可达性，但 SHA 检查不跳过', async () => {
   const root = await fixture({
     'docs/x.template.md': [
