@@ -215,7 +215,7 @@ describe('vivari 宿主：运行时后端', () => {
     );
     expect(fake.vivari.spawn).toHaveBeenCalledWith('pnpm', ['install'], {
       cwd: '/project',
-      env: { npm_config_lockfile: 'false', npm_config_package_lock: 'false', CI: '1' }
+      env: { npm_config_lockfile: 'false', pnpm_config_lockfile: 'false', npm_config_package_lock: 'false', CI: '1' }
     });
     // 只读合并输出；不读的 stdout / stderr 视图要取消，否则长跑进程的输出会一直排在队列里
     expect(child.cancelStdout).toHaveBeenCalledOnce();
@@ -241,7 +241,7 @@ describe('vivari 宿主：运行时后端', () => {
     await backend.spawn('sh', [], { env: undefined, size: { cols: 80, rows: 24 } }, { output: vi.fn(), exit: vi.fn() });
     expect(fake.vivari.spawn).toHaveBeenCalledWith('sh', [], {
       cwd: '/project',
-      env: { npm_config_lockfile: 'false', npm_config_package_lock: 'false' }
+      env: { npm_config_lockfile: 'false', pnpm_config_lockfile: 'false', npm_config_package_lock: 'false' }
     });
   });
 

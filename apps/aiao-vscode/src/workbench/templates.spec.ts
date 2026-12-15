@@ -11,3 +11,16 @@ describe('前端模板', () => {
     }
   });
 });
+
+describe('Angular 模板', () => {
+  it('为 pnpm 11 显式声明不跑依赖构建脚本，否则 strictDepBuilds 让安装报 ERR_PNPM_IGNORED_BUILDS', async () => {
+    const { angularTemplate } = await import('./templates-angular.js');
+    const workspace = angularTemplate.files['pnpm-workspace.yaml'];
+    expect(workspace).toBeDefined();
+    for (const name of ["'@parcel/watcher'", 'esbuild', 'lmdb', 'msgpackr-extract'])
+      expect(workspace).toMatch(new RegExp(`^  ${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}: false$`, 'm'));
+    expect(workspace).toMatch(/^allowBuilds:$/m);
+    // WebContainer 的 pnpm 8 要求 pnpm-workspace.yaml 有 packages，否则 ERR_PNPM_INVALID_WORKSPACE_CONFIGURATION
+    expect(workspace).toMatch(/^packages:\n {2}- '\.'$/m);
+  });
+});

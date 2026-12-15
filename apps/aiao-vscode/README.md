@@ -213,7 +213,11 @@ WebContainer 以外的运行时（[vivari](https://github.com/maitrungduc1410/vi
   按 `package.json` 重新解析，项目自己的锁文件不被读写，WASM 包的哈希也不会写进去（pnpm 会提示「A pnpm-lock.yaml file exists. The current
   configuration prohibits to read or write a lockfile」）。代价是冷装更慢（vite 模板约 3.5 → 8 秒，Angular + pnpm 约 25 秒）。
 - **已知问题**（对比结果见 [US-409](requirements/stories/US-409-browser-runtime-comparison.md)）：Nodepod 装得上 Angular 模板，但它报告的
-  Node 版本 v22.12.0 低于 Angular CLI 22 的要求，`ng serve` 拒绝启动。vivari 里 pnpm 运行脚本时每行输出出现两次（npm 不会）；
+  Node 版本 v22.12.0 低于 Angular CLI 22 的要求，`ng serve` 拒绝启动。vivari 1.4.0 自带 pnpm 11.28.9（WebContainer 是 8.15.6）：
+  pnpm 11 只认 `pnpm_config_*` 环境变量，所以宿主同时设 `pnpm_config_lockfile=false`（否则锁文件把 vivari 换好的 WASM 版 esbuild
+  换回原生包，`ng serve` 报 `Unsupported platform: linux wasm32 LE`）；它还默认 `strictDepBuilds`，Angular 模板因此带
+  `pnpm-workspace.yaml`，用 `allowBuilds` 声明 esbuild、lmdb、msgpackr-extract、@parcel/watcher 不跑构建脚本（`packages` 不能省，
+  pnpm 8 见到没有 `packages` 的工作区文件会报 `ERR_PNPM_INVALID_WORKSPACE_CONFIGURATION`）。vivari 里 pnpm 运行脚本时每行输出出现两次（npm 不会）；
   每次调用 pnpm 都会打印 `pnpm store-alias patch did NOT apply to …/bin/pnpm.cjs`，这是误报——补丁函数对启动器小文件 `bin/pnpm.cjs`
   告警，真正的实现 `dist/pnpm.cjs` 已经打上，可以忽略。
 

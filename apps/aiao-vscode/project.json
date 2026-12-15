@@ -333,7 +333,7 @@
       "cache": false,
       "options": {
         "cwd": "apps/aiao-vscode",
-        "command": "node scripts/verify-terminal.mjs --runtime=vivari --templates=vanilla,react,vue"
+        "command": "node scripts/verify-terminal.mjs --runtime=vivari"
       }
     },
     "verify-terminal-nodepod": {
@@ -349,7 +349,7 @@
       "cache": false,
       "options": {
         "cwd": "apps/aiao-vscode",
-        "command": "node scripts/verify-runtimes.mjs --runtimes=vivari --templates=vanilla,react,vue"
+        "command": "node scripts/verify-runtimes.mjs --runtimes=vivari"
       }
     },
     "verify-runtimes-nodepod": {

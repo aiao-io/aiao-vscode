@@ -71,6 +71,12 @@ export class Counter {
 }
 `,
     'package.json': JSON.stringify(angularPackage, null, 2),
+    // pnpm 11（vivari 自带 11.28.9）默认 strictDepBuilds：没在 allowBuilds 里表态的依赖构建脚本会让安装报 ERR_PNPM_IGNORED_BUILDS。
+    // 浏览器运行时不跑原生构建脚本，与 pnpm 10 默认忽略时一样，这里显式声明不构建。
+    // packages 不能省：WebContainer 自带的 pnpm 8.15.6 见到没有 packages 的 pnpm-workspace.yaml 直接报
+    // ERR_PNPM_INVALID_WORKSPACE_CONFIGURATION；pnpm 8 不认识 allowBuilds，按原样忽略构建脚本。
+    'pnpm-workspace.yaml':
+      "packages:\n  - '.'\nallowBuilds:\n  '@parcel/watcher': false\n  esbuild: false\n  lmdb: false\n  msgpackr-extract: false\n",
     'angular.json': JSON.stringify(
       {
         version: 1,
