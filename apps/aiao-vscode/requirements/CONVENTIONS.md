@@ -47,11 +47,11 @@ feat(aiao-vscode): implement ...
 Refs: VSCODE-US-XXX
 ```
 
-存量故事照写原 ID（`Refs: US-413`）。PR 标题必须符合 Conventional Commits（CI 的 PR 标题检查，type / scope 清单见仓库根 `scripts/commitizen.mjs`）。PR 描述加 `## Related Stories` 小节列出关联 story。
+存量故事照写原 ID（`Refs: US-413`）。PR 标题和 PR 内每个提交的首行都必须符合 Conventional Commits，冒号后恰好一个 ASCII 空格（`.github/workflows/pr-title.yml`，type / scope 清单见仓库根 `scripts/commitizen.mjs`）。PR 描述加 `## Related Stories` 小节列出关联 story。
 
 ## 需求门禁
 
-更新需求后运行 `pnpm nx run aiao-vscode:requirements-check`（`apps/aiao-vscode/scripts/check-requirements.mjs`，CI 的 main job 也跑）。它目前只核对本目录与仓库根 `requirements/` 下 Markdown 的本地链接目标存在、指向 aiao-io/rxdb 文件的链接钉了 40 位提交 SHA；`*.template.md` 里的占位链接不当真。故事 YAML、AC 编号、硬依赖与派生视图数字还没有自动校验：存量故事改成 `VSCODE-US-XXX` 的结构前，兄弟仓库那套完整的故事门禁套不上，改动时按下面的「变更步骤」人工核对。通过结构门禁不等于通过真实能力验收。
+更新需求后运行 `pnpm nx run aiao-vscode:requirements-check`（`apps/aiao-vscode/scripts/check-requirements.mjs`，CI 的 main job 也跑）。它目前只核对本目录与仓库根 `requirements/` 下 Markdown 的本地链接目标存在（模板按复制到的目录解析，如 `stories/<domain>/`），以及指向 aiao-io/rxdb 文件的链接钉了 40 位提交 SHA、且这个 SHA 在脚本的 `PINNED_RXDB_COMMITS` 里登记过——这类绝对链接只校验 SHA，不核实路径；`*.template.md` 里的占位链接不当真。故事 YAML、AC 编号、硬依赖与派生视图数字还没有自动校验：存量故事改成 `VSCODE-US-XXX` 的结构前，兄弟仓库那套完整的故事门禁套不上，改动时按下面的「变更步骤」人工核对。通过结构门禁不等于通过真实能力验收。
 
 ## 变更步骤
 

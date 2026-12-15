@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkRequirementLinks, REQUIREMENT_ROOTS } from './check-requirements.mjs';
+import { checkRequirementLinks, PINNED_RXDB_COMMITS, REQUIREMENT_ROOTS } from './check-requirements.mjs';
 
 const SHA = '3e75ddd35af44a056dc4794555642fde17c15e35';
 
@@ -40,6 +40,41 @@ test('aiao-io/rxdb 的文件链接必须钉 40 位提交 SHA；仓库首页、is
     'docs/a.md: aiao-io/rxdb 链接没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/blob/main/requirements/README.md',
     'docs/a.md: aiao-io/rxdb 链接没有钉 40 位提交 SHA → https://github.com/aiao-io/rxdb/tree/3e75ddd35/requirements'
   ]);
+});
+
+test('钉住的 SHA 必须在登记名单里：拆分源 3e75ddd35 与模板来源 bc30421ef', () => {
+  assert.deepEqual(PINNED_RXDB_COMMITS, [
+    '3e75ddd35af44a056dc4794555642fde17c15e35',
+    'bc30421ef23bed54ea596377141a8b91e7f42eb6'
+  ]);
+});
+
+test('钉了 40 位 SHA 但不在登记名单里也报错', async () => {
+  const other = '0123456789abcdef0123456789abcdef01234567';
+  const root = await fixture({ 'docs/a.md': `[别的提交](https://github.com/aiao-io/rxdb/blob/${other}/README.md)` });
+  assert.deepEqual(await checkRequirementLinks(root, ['docs']), [
+    `docs/a.md: aiao-io/rxdb 链接钉的提交不在登记名单里 → https://github.com/aiao-io/rxdb/blob/${other}/README.md`
+  ]);
+});
+
+// 模板要复制到规定目录才用：故事放 stories/<domain>/、review 放 requirements/reviews/<projectKey>/，
+// 比模板本身深一层。相对链接必须按复制后的位置解析，否则照模板新建的文件一落地就是死链。
+test('故事模板与 review 模板的相对链接按复制后的目录解析', async () => {
+  const root = await fixture({
+    'app/CONVENTIONS.md': '',
+    'app/stories/story.template.md': '[约定](../CONVENTIONS.md)',
+    'repo/requirements/reviews/review.template.md': '[说明](README.md)',
+    'repo/requirements/reviews/README.md': ''
+  });
+  assert.deepEqual(await checkRequirementLinks(root, ['app', 'repo']), [
+    'app/stories/story.template.md: 复制到 stories/<domain>/ 后链接目标不存在 → ../CONVENTIONS.md',
+    'repo/requirements/reviews/review.template.md: 复制到 reviews/<projectKey>/ 后链接目标不存在 → README.md'
+  ]);
+  const fixed = await fixture({
+    'app/CONVENTIONS.md': '',
+    'app/stories/story.template.md': '[约定](../../CONVENTIONS.md)'
+  });
+  assert.deepEqual(await checkRequirementLinks(fixed, ['app']), []);
 });
 
 test('模板里的占位链接（<…>、XXX、*、...）不当真；模板里的其它链接照常检查', async () => {
