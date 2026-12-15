@@ -2,19 +2,32 @@
 //
 // 本仓库的故事（US-404～US-413，从 aiao-io/rxdb 迁来时的编号）还没有改成 <APP>-US-XXX 的 frontmatter 结构，
 // 兄弟仓库那套完整的故事门禁（YAML、AC 编号、依赖、派生视图）套不上，这里只守两条能机械判定的规则：
-//   1. 相对链接的目标必须存在（文件或目录；锚点不核对；代码块与行内代码里的不算）；
-//   2. 全文（含代码块，不区分大小写，不限写法：行内链接、引用式定义、尖括号自动链接、裸 URL）里指向 aiao-io/rxdb 的 URL：
-//      - 文件引用必须钉 40 位提交 SHA，而且这个 SHA 在 PINNED_RXDB_COMMITS 登记过——分支名与短 SHA 会随上游漂移，
-//        随手换一个提交也没人核对过它的内容。文件引用指 github.com 的 blob / tree / raw（tree/<ref> 不带路径也算）
-//        与 raw.githubusercontent.com。路径不核实（离线拿不到 rxdb 的文件树）。
-//      - 非文件引用只放行仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>；其它写法一律报错，不猜。
-//      - 分词参照 GFM 自动链接：URL 只认 RFC 3986 的 ASCII 字符，遇到非 ASCII 就截止，再去掉末尾的 ASCII 标点与强调符号
-//        （括号配平）；分类与报错用同一个处理后的 URL，一行里的多个 URL 各自检查。
+//   1. 相对链接的目标必须存在（文件或目录；锚点不核对）；
+//   2. 指向 aiao-io/rxdb 的 URL：文件引用（github.com 的 blob / tree / raw，tree/<ref> 不带路径也算；以及
+//      raw.githubusercontent.com）必须钉 40 位提交 SHA，而且这个 SHA 在 PINNED_RXDB_COMMITS 登记过——分支名与短 SHA
+//      会随上游漂移，随手换一个提交也没人核对过它的内容。路径不核实（离线拿不到 rxdb 的文件树）。非文件引用只放行仓库根、
+//      pull/<N>、issues/<N>、commit/<40 位 SHA>；其它写法一律报「无法识别」，不猜。
+//
+// 链接用 GFM 解析器（mdast-util-from-markdown + micromark-extension-gfm）提取，不手写正则切 Markdown：GitHub 渲染成
+// 什么链接，门禁就查什么链接。检查范围：
+//   - link / image / definition 节点的 url：行内链接、引用式定义、<…> 自动链接、GFM 裸 URL 自动链接；
+//   - html 节点里的 href / src；
+//   - 不会渲染成链接、但同样会被人照着点的地方：code / inlineCode 的文本，以及 frontmatter（YAML）里的每个字符串值。
+//     这些文本里从 `https://`、`http://`、`//` 起，到空白、非 ASCII 字符或下一个 `http(s)://` 为止算一个 URL，再去掉
+//     末尾的 ASCII 标点。
+// 判定用 `new URL()`：协议相对的 `//…` 按 https 补全，host 不分大小写、`www.` 视为同一 host，路径前两段不分大小写等于
+// aiao-io/rxdb。GFM 的裸 URL 会把紧跟的非 ASCII 文字（`，已合并`、`」`）一起算进链接——GitHub 渲染出的就是这个坏链接，
+// 门禁照实报出来，提示在 URL 后面加空格或改用 <URL> / [文字](URL)。
 // `*.template.md` 是模板：相对链接里带占位符（`<…>`、`XXX`、`*`、`...`）的跳过可达性检查，其余相对链接按模板复制到的
 // 目录解析（TEMPLATE_DESTINATIONS），照模板新建的文件落地后才不是死链。rxdb 链接的 SHA 检查对模板一样生效。
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { gfmFromMarkdown } from 'mdast-util-gfm';
+import { gfm } from 'micromark-extension-gfm';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { visit } from 'unist-util-visit';
+import { LineCounter, parseDocument, visit as visitYaml } from 'yaml';
 
 /** 需求根目录（相对仓库根）：应用需求与仓库级的调研 / review 模板。 */
 export const REQUIREMENT_ROOTS = ['apps/aiao-vscode/requirements', 'requirements'];
@@ -34,80 +47,137 @@ const TEMPLATE_DESTINATIONS = {
   'review.template.md': { label: 'reviews/<projectKey>/', subdirectory: '_projectKey_' }
 };
 
-const LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-/**
- * 指向 aiao-io/rxdb 的 URL 的开头（协议可省，不区分大小写）。带协议的不能紧跟在字母数字（中间可隔若干 `_`）后面：
- * `_https://…` 是强调符号，照样扫；`foo_https://…` 不扫。省略协议的还不能紧跟在 `/`、`.`、`:`、`@`、`-` 后面，免得从
- * 上面那种不扫的 URL 中间（`//github.com/…`）重新开始匹配。
- */
-const RXDB_START =
-  /(?:(?<![A-Za-z0-9]_*)https?:\/\/|(?<![A-Za-z0-9]_*|[/.:@-]))(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb/gi;
-/**
- * URL 主体只由 RFC 3986 允许的 ASCII 字符组成（参照 GFM 自动链接），遇到别的字符就截止：非 ASCII（全角标点、CJK 括号与
- * 引号、中文正文、“”‘’）、空白、`<`、`>`、反引号、`"`。不靠排除字符表打补丁，后面紧跟的中文和下一个 URL 就不会被吞进来。
- */
-const URL_CHAR = /[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]/;
-/** 截止后反复去掉的末尾 ASCII 标点与 markdown 强调符号。 */
-const TRAILING = /[.,;:!?*_'"]$/;
-/** 括号配平（GFM）：`)`、`]` 只有在 URL 里没有对应的左括号时才算外面的标点。 */
-const BRACKETS = { ')': '(', ']': '[' };
-
-const count = (text, char) => text.split(char).length - 1;
-
-/** 去掉 URL 末尾不属于它的标点，直到末尾不再是这些字符。 */
-function trimUrl(url) {
-  let end = url.length;
-  for (;;) {
-    const last = url[end - 1];
-    const body = url.slice(0, end);
-    if (TRAILING.test(last)) end -= 1;
-    else if (last in BRACKETS && count(body, last) > count(body, BRACKETS[last])) end -= 1;
-    else return body;
-  }
-}
-
-/** 全文里每个指向 aiao-io/rxdb 的 URL（分类与报错共用同一个处理后的 URL）。 */
-function* rxdbUrls(text) {
-  RXDB_START.lastIndex = 0;
-  for (let match = RXDB_START.exec(text); match; match = RXDB_START.exec(text)) {
-    let end = RXDB_START.lastIndex;
-    while (end < text.length && URL_CHAR.test(text[end])) end += 1;
-    RXDB_START.lastIndex = end;
-    const url = trimUrl(text.slice(match.index, end));
-    // 仓库名后面紧跟别的字符是另一个仓库（如 rxdb-tools、rxdb_x），不归这里管
-    if (/^(?:[/#?]|$)/.test(RXDB_PARTS.exec(url)[2])) yield url;
-  }
-}
-
-const RXDB_PARTS = /^(?:https?:\/\/)?(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(.*)$/i;
-const FILE_ROUTE = /^\/(?:blob|tree|raw)\/([^/?#]*)/i;
-/** 放行的非文件引用：仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>（后面可带子路径、锚点、查询）。 */
-const ALLOWED_ROUTES = [
-  /^\/?(?:[#?].*)?$/,
-  /^\/(?:pull|issues)\/\d+(?:[/#?].*)?$/i,
-  /^\/commit\/[0-9a-f]{40}(?:[/#?].*)?$/
-];
 const PINNED = /^[0-9a-f]{40}$/;
 const PLACEHOLDER = /<[^>]*>|XXX|\*|^\.\.\.$/;
+const ALLOWED_RXDB = '（仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）';
+/** 代码与 frontmatter 文本里 URL 的起点。 */
+const URL_START = /(?:https?:)?\/\//gi;
+/** 代码与 frontmatter 文本里 URL 的终点：空白、非 ASCII 字符，或下一个 URL 的起点。 */
+// 不能加 i 标志：/\P{ASCII}/iu 会按大小写等价匹配到 s、k（ſ、K 是它们的非 ASCII 等价字符）
+const URL_END = /\s|\P{ASCII}|[Hh][Tt][Tt][Pp][Ss]?:\/\//u;
+const TRAILING_PUNCTUATION = /[!-/:-@[-`{-~]+$/;
+/** html 节点里的 href / src 属性值。 */
+const HTML_URL = /\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
-/**
- * 检查一个指向 aiao-io/rxdb 的 URL。
- * @returns {string | undefined} 违规原因，通过时为 undefined
- */
-function rxdbViolation(url) {
-  const [, host, rest] = RXDB_PARTS.exec(url);
-  const file = host.toLowerCase() === 'raw.githubusercontent.com' ? /^\/([^/?#]*)/.exec(rest) : FILE_ROUTE.exec(rest);
-  if (!file) {
-    if (host.toLowerCase() === 'github.com' && ALLOWED_ROUTES.some(route => route.test(rest))) return undefined;
-    return '链接不是文件引用，也不在放行的写法里（仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）';
-  }
-  if (!PINNED.test(file[1])) return '文件引用没有钉 40 位提交 SHA';
-  if (!PINNED_RXDB_COMMITS.includes(file[1])) return '文件引用钉的提交不在登记名单里';
-  return undefined;
+/** 仓库段：恰好是 rxdb 返回 'exact'；以 rxdb 开头、后面跟着仓库名里不可能有的字符（渲染出的坏链接）返回 'mangled'。 */
+function rxdbRepo(segment) {
+  if (segment === undefined) return undefined;
+  const name = safeDecode(segment).toLowerCase();
+  if (name === 'rxdb') return 'exact';
+  return /^rxdb[^a-z0-9._-]/.test(name) ? 'mangled' : undefined;
 }
 
-/** 去掉围栏代码块与行内代码，里面的 `[x](y)` 只是示例。 */
-const stripCode = text => text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '').replace(/`[^`\n]*`/g, '');
+const safeDecode = text => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
+/**
+ * 指向 aiao-io/rxdb 的 URL 的违规原因。
+ * @param {string} raw 链接原文
+ * @param {boolean} literal 是否 GFM 裸 URL 自动链接
+ * @returns {string | null | undefined} 不是 rxdb URL 返回 null，合规返回 undefined，违规返回原因
+ */
+export function rxdbViolation(raw, literal = false) {
+  let url;
+  try {
+    url = new URL(raw.startsWith('//') ? `https:${raw}` : raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  const host = url.hostname.replace(/^www\./, '');
+  if (host !== 'github.com' && host !== 'raw.githubusercontent.com') return null;
+  const [owner, repo, ...rest] = url.pathname.split('/').slice(1);
+  const kind = owner?.toLowerCase() === 'aiao-io' ? rxdbRepo(repo) : undefined;
+  if (!kind) return null;
+  if (literal && /\P{ASCII}/u.test(raw))
+    return '裸 URL 把紧跟的非 ASCII 文字也算进了链接（GitHub 渲染出的就是这个坏链接），在 URL 后面加空格或改用 <URL> / [文字](URL)';
+  const unknown = `链接无法识别：不是文件引用，也不在放行的写法里${ALLOWED_RXDB}`;
+  if (kind === 'mangled') return unknown;
+  const route = host === 'raw.githubusercontent.com' ? 'raw' : rest[0]?.toLowerCase();
+  const ref = host === 'raw.githubusercontent.com' ? rest[0] : rest[1];
+  if (route === 'blob' || route === 'tree' || route === 'raw') {
+    if (!PINNED.test(ref ?? '')) return '文件引用没有钉 40 位提交 SHA';
+    return PINNED_RXDB_COMMITS.includes(ref) ? undefined : '文件引用钉的提交不在登记名单里';
+  }
+  if (route === undefined || (route === '' && rest.length === 1)) return undefined;
+  if ((route === 'pull' || route === 'issues') && /^\d+$/.test(rest[1] ?? '')) return undefined;
+  if (route === 'commit' && PINNED.test(rest[1] ?? '')) return undefined;
+  return unknown;
+}
+
+/**
+ * 代码与 frontmatter 文本里的 URL：从 `https://`、`http://`、`//` 起，到空白、非 ASCII 字符或下一个 `http(s)://`
+ * 为止，再去掉末尾的 ASCII 标点。
+ * @returns {{ url: string, offset: number }[]}
+ */
+function textUrls(text) {
+  const urls = [];
+  for (const match of text.matchAll(URL_START)) {
+    const rest = text.slice(match.index + match[0].length);
+    const end = rest.search(URL_END);
+    const url = (match[0] + (end === -1 ? rest : rest.slice(0, end))).replace(TRAILING_PUNCTUATION, '');
+    if (url.length > match[0].length) urls.push({ url, offset: match.index });
+  }
+  return urls;
+}
+
+const linesBefore = (text, offset) => text.slice(0, offset).split('\n').length - 1;
+
+/**
+ * 一个 Markdown 文件里要检查的全部链接。
+ * @returns {{ url: string, line: number, kind: 'markdown' | 'literal' | 'other' }[]} markdown 是可做相对链接检查的
+ *   link / image / definition，literal 是 GFM 裸 URL 自动链接，other 是 html、代码与 frontmatter 里的 URL
+ */
+function collectLinks(name, text, errors) {
+  const links = [];
+  let markdown = text;
+  const frontmatter = FRONTMATTER.exec(text);
+  if (frontmatter) {
+    // 用空行顶替 frontmatter，正文的行号保持不变
+    markdown = frontmatter[0].replace(/[^\n]/g, '') + text.slice(frontmatter[0].length);
+    const lineCounter = new LineCounter();
+    const document = parseDocument(frontmatter[1], { lineCounter });
+    if (document.errors.length) errors.push(`${name}:2: frontmatter 不是合法的 YAML：${document.errors[0].message}`);
+    else
+      visitYaml(document, {
+        Scalar(_, node) {
+          if (typeof node.value !== 'string') return;
+          const line = 1 + lineCounter.linePos(node.range[0]).line;
+          for (const { url } of textUrls(node.value)) links.push({ url, line, kind: 'other' });
+        }
+      });
+  }
+  const tree = fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  visit(tree, node => {
+    const start = node.position?.start;
+    if (!start) return;
+    if (node.type === 'link' || node.type === 'image' || node.type === 'definition') {
+      const first = markdown[start.offset];
+      const literal = node.type === 'link' && first !== '[' && first !== '<';
+      links.push({ url: node.url, line: start.line, kind: literal ? 'literal' : 'markdown' });
+    } else if (node.type === 'html') {
+      for (const match of node.value.matchAll(HTML_URL))
+        links.push({
+          url: match[1] ?? match[2] ?? match[3],
+          line: start.line + linesBefore(node.value, match.index),
+          kind: 'other'
+        });
+    } else if (node.type === 'code' || node.type === 'inlineCode') {
+      // 围栏代码块的内容从围栏下一行开始
+      const first =
+        start.line + (node.type === 'code' && /^(?:```|~~~)/.test(markdown.slice(start.offset).trimStart()) ? 1 : 0);
+      for (const { url, offset } of textUrls(node.value))
+        links.push({ url, line: first + linesBefore(node.value, offset), kind: 'other' });
+    }
+  });
+  return links;
+}
 
 async function markdownFiles(directory) {
   const files = [];
@@ -132,7 +202,7 @@ const exists = path =>
  * 检查需求目录下全部 Markdown 的链接。
  * @param {string} root 仓库根
  * @param {readonly string[]} roots 需求根目录（相对 root）
- * @returns {Promise<string[]>} 违规项，形如 `<文件>: <原因> → <链接>`
+ * @returns {Promise<string[]>} 违规项，形如 `<文件>:<行>: <原因> → <链接>`
  */
 export async function checkRequirementLinks(root, roots) {
   const errors = [];
@@ -140,24 +210,24 @@ export async function checkRequirementLinks(root, roots) {
     for (const file of (await markdownFiles(join(root, directory))).sort()) {
       const name = relative(root, file);
       const template = file.endsWith('.template.md');
-      const text = await readFile(file, 'utf8');
-      for (const url of rxdbUrls(text)) {
-        const violation = rxdbViolation(url);
-        if (violation) errors.push(`${name}: aiao-io/rxdb ${violation} → ${url}`);
-      }
-      for (const [, target] of stripCode(text).matchAll(LINK)) {
-        if (target.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
-        if (template && PLACEHOLDER.test(target)) continue;
-        const path = decodeURI(target.split('#')[0]);
+      const fileErrors = [];
+      for (const { url, line, kind } of collectLinks(name, await readFile(file, 'utf8'), fileErrors)) {
+        const violation = rxdbViolation(url, kind === 'literal');
+        if (violation) fileErrors.push(`${name}:${line}: aiao-io/rxdb ${violation} → ${url}`);
+        if (violation !== null || kind !== 'markdown') continue;
+        if (url.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//')) continue;
+        const path = safeDecode(url.split('#')[0]);
+        if (template && PLACEHOLDER.test(path)) continue;
         const destination = template ? TEMPLATE_DESTINATIONS[basename(file)] : undefined;
         const base = destination ? join(dirname(file), destination.subdirectory) : dirname(file);
         if (!(await exists(resolve(base, path))))
-          errors.push(
+          fileErrors.push(
             destination ?
-              `${name}: 复制到 ${destination.label} 后链接目标不存在 → ${target}`
-            : `${name}: 链接目标不存在 → ${target}`
+              `${name}:${line}: 复制到 ${destination.label} 后链接目标不存在 → ${url}`
+            : `${name}:${line}: 链接目标不存在 → ${url}`
           );
       }
+      errors.push(...fileErrors);
     }
   return errors;
 }

@@ -51,7 +51,7 @@ Refs: VSCODE-US-XXX
 
 ## 需求门禁
 
-更新需求后运行 `pnpm nx run aiao-vscode:requirements-check`（`apps/aiao-vscode/scripts/check-requirements.mjs`，CI 的 main job 也跑）。它目前只核对本目录与仓库根 `requirements/` 下 Markdown 的本地链接目标存在（模板按复制到的目录解析，如 `stories/<domain>/`），以及全文里指向 aiao-io/rxdb 的每个 URL（行内链接、引用式定义、尖括号自动链接、裸 URL、代码里的都算，不区分大小写）：文件引用（`blob`、`tree`（不带路径也算）、`raw`、`raw.githubusercontent.com`）必须钉 40 位提交 SHA，且这个 SHA 在脚本的 `PINNED_RXDB_COMMITS` 里登记过，只校验 SHA、不核实路径；非文件引用只放行仓库根、`pull/<N>`、`issues/<N>`、`commit/<40 位 SHA>`，其它写法报错；URL 只认 RFC 3986 的 ASCII 字符，遇到非 ASCII 字符（全角标点、中文正文、“”‘’ 等）就截止，再去掉末尾的 ASCII 标点与 markdown 强调符号（`)`、`]` 按括号配平处理），一行里的多个 URL 各自检查。`*.template.md` 里带占位符的相对链接跳过可达性检查，rxdb 链接的 SHA 检查照常。故事 YAML、AC 编号、硬依赖与派生视图数字还没有自动校验：存量故事改成 `VSCODE-US-XXX` 的结构前，兄弟仓库那套完整的故事门禁套不上，改动时按下面的「变更步骤」人工核对。通过结构门禁不等于通过真实能力验收。
+更新需求后运行 `pnpm nx run aiao-vscode:requirements-check`（`apps/aiao-vscode/scripts/check-requirements.mjs`，CI 的 main job 也跑）。它目前只核对本目录与仓库根 `requirements/` 下 Markdown 的本地链接目标存在（模板按复制到的目录解析，如 `stories/<domain>/`），以及凡是 GitHub 会渲染成链接的 aiao-io/rxdb URL（用 GFM 解析器提取：行内链接、引用式定义、`<…>` 自动链接、裸 URL、图片、HTML 的 href / src），加上代码块、行内代码和 frontmatter 里出现的 aiao-io/rxdb URL（host 与仓库名不分大小写，协议相对的 `//…` 按 https 算）：文件引用（`blob`、`tree`（不带路径也算）、`raw`、`raw.githubusercontent.com`）必须钉 40 位提交 SHA，且这个 SHA 在脚本的 `PINNED_RXDB_COMMITS` 里登记过，只校验 SHA、不核实路径；非文件引用只放行仓库根、`pull/<N>`、`issues/<N>`、`commit/<40 位 SHA>`，其它写法报「无法识别」。注意 GitHub 会把裸 URL 后面紧跟的全角标点和中文正文一起算进链接（`…/pull/275，已合并` 渲染出的链接是坏的），门禁照实报出来：裸 URL 后面留一个空格，或写成 `<URL>`、`[文字](URL)`。报错带文件与行号。`*.template.md` 里带占位符的相对链接跳过可达性检查，rxdb 链接的 SHA 检查照常。故事 YAML、AC 编号、硬依赖与派生视图数字还没有自动校验：存量故事改成 `VSCODE-US-XXX` 的结构前，兄弟仓库那套完整的故事门禁套不上，改动时按下面的「变更步骤」人工核对。通过结构门禁不等于通过真实能力验收。
 
 ## 变更步骤
 
