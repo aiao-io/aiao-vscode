@@ -229,6 +229,11 @@ test.describe('浏览器开发工作台：aiao-vscode 应用', () => {
     await expect(root.locator('[data-log="output"]')).toContainText('已打开 视图布局一');
     await page.reload();
     await expect(movedTab).toBeVisible({ timeout: 30000 });
+    // 刷新后项目还在启动：预览编译与 Git 状态读取完成时会重排工作台（预览 iframe 换新、文件树加 Git 标记）。
+    // main 上 run 49463889957 那次，下面的拖放恰好与这段启动收尾重叠（主线程卡顿 250ms），HTML5 drop 没送到目标，
+    // 落点的 drop overlay 一直留着，视图没回到侧栏。拖放只在启动收尾之后进行：等预览 r1 就绪、状态栏不再「更新预览中」。
+    await expect(root.locator('.wb-preview-version')).toHaveText('r1', { timeout: 30000 });
+    await expect(root.locator('[data-slot="save-status"]')).toHaveText('已保存在此浏览器');
     await movedTab.click();
     await expect(movedTab.locator('..')).toHaveClass(/dv-active-tab/);
     await expect(workspace.locator('[data-tree-path="src/main.ts"]')).toBeVisible();
