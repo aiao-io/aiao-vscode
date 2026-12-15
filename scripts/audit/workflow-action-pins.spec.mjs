@@ -104,6 +104,66 @@ test('composite action 的 runs.steps 与 docker action 的 runs.image 一并检
   assert.deepEqual(findUnpinnedUses('action.yml', 'runs:\n  using: node24\n  main: index.js\n'), []);
 });
 
+// 审计不展开别名：锚点若定义在不检查的位置（比如 strategy.matrix），`steps: *x`、`- *x` 就能把可变引用带进来。
+// workflow 与 action 里一律禁止锚点和别名，遇到直接报错。
+test('YAML 别名直接报错，不静默跳过', () => {
+  const matrix = ['    strategy:', '      matrix:', '        s: &x', '          - uses: foo/bar@v1'];
+  assert.throws(
+    () => findUnpinnedUses('ci.yml', ['on: push', 'jobs:', '  a:', ...matrix, '    steps: *x'].join('\n')),
+    /ci\.yml:8 .*别名/
+  );
+  assert.throws(
+    () =>
+      findUnpinnedUses(
+        'ci.yml',
+        [
+          'on: push',
+          'jobs:',
+          '  a:',
+          '    strategy:',
+          '      matrix:',
+          '        s: &y { uses: foo/bar@v1 }',
+          '    steps:',
+          '      - *y'
+        ].join('\n')
+      ),
+    /ci\.yml:8 .*别名/
+  );
+});
+
+// job 的容器与服务镜像以 job 的 secrets 和 token 运行，风险和 docker:// 一样：必须钉 @sha256 digest。
+test('jobs.*.container（字符串或 image）与 jobs.*.services.*.image 必须钉 @sha256', () => {
+  const yaml = [
+    'on: push',
+    'jobs:',
+    '  a:',
+    '    container: node:24',
+    '    services:',
+    '      db:',
+    '        image: postgres:18',
+    '      cache:',
+    `        image: redis@${DIGEST}`,
+    '  b:',
+    '    container:',
+    '      image: ghcr.io/org/img:latest',
+    '  c:',
+    `    container: { image: "node@${DIGEST}" }`,
+    `    services: { s: { image: 'ghcr.io/org/s@sha256:${'b'.repeat(64)}' } }`
+  ].join('\n');
+  assert.deepEqual(findUnpinnedUses('ci.yml', yaml), [
+    'ci.yml:4 -> node:24',
+    'ci.yml:7 -> postgres:18',
+    'ci.yml:12 -> ghcr.io/org/img:latest'
+  ]);
+});
+
+// 表达式在审计时求不出值，看不出最终是不是钉住的镜像：不放行，直接报出来。
+test('容器镜像写成表达式也报出来', () => {
+  assert.deepEqual(findUnpinnedUses('ci.yml', 'on: push\njobs:\n  a:\n    container: ${{ matrix.image }}\n'), [
+    'ci.yml:4 -> ${{ matrix.image }}'
+  ]);
+});
+
 test('解析失败或结构不对直接抛错，不报通过（fail closed）', () => {
   assert.throws(() => findUnpinnedUses('ci.yml', 'jobs: [\n'), /YAML/);
   assert.throws(() => findUnpinnedUses('ci.yml', 'name: x\n'), /既不是 workflow 也不是 action/);

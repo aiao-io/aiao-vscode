@@ -17,7 +17,10 @@
  * 都是合法写法，逐行正则会放过。检查的位置：
  *   - workflow（`.github/workflows/*.yml|yaml`）：`jobs.*.steps[*].uses` 与 job 级 reusable workflow `jobs.*.uses`；
  *   - action（任意目录下的 `action.yml|yaml`）：composite 的 `runs.steps[*].uses`，docker 型的 `runs.image`。
- * 解析失败或结构不是预期的形状一律抛错（fail closed）。
+ *   - workflow 的 job 容器 `jobs.*.container`（字符串或 `.image`）与服务 `jobs.*.services.*.image`：以 job 的
+ *     secrets 和 token 运行，必须钉 `@sha256:<64 位十六进制>`；写成 `${{ … }}` 表达式的审计时求不出值，照样报出来。
+ * 解析失败或结构不是预期的形状一律抛错（fail closed）。锚点与别名（`&x` / `*x`）一律报错：审计不展开别名，
+ * 锚点定义在不检查的位置（比如 strategy.matrix）时，`steps: *x` 就能把可变引用带进来。
  *
  * 豁免一类：`./…` 本仓库内的 reusable workflow / 复合 action —— 它们跟着同一个 commit 走，
  * 钉 SHA 只会让每次改动都要同步改调用方。docker 型 action 的 `runs.image` 是本地 Dockerfile 时同理。
@@ -26,13 +29,16 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isMap, isScalar, isSeq, LineCounter, parseDocument } from 'yaml';
+import { isMap, isScalar, isSeq, LineCounter, parseDocument, visit } from 'yaml';
 
 /** 不可变引用的唯一形态：`owner/repo@` + 40 位十六进制 commit SHA。 */
 const PINNED_REF = /@[0-9a-f]{40}$/;
 
 /** 镜像引用的不可变形态：`docker://<镜像>@sha256:` + 64 位十六进制 digest。 */
 const PINNED_IMAGE = /^docker:\/\/[^@\s]+@sha256:[0-9a-f]{64}$/;
+
+/** job 容器与服务镜像的不可变形态：`<镜像>@sha256:` + 64 位十六进制 digest。 */
+const PINNED_CONTAINER = /^[^@\s]+@sha256:[0-9a-f]{64}$/;
 
 const pinned = ref =>
   ref.startsWith('./') || (ref.startsWith('docker://') ? PINNED_IMAGE.test(ref) : PINNED_REF.test(ref));
@@ -47,15 +53,29 @@ export function findUnpinnedUses(file, text) {
   const lineCounter = new LineCounter();
   const document = parseDocument(text, { lineCounter });
   if (document.errors.length) throw new Error(`${file} 不是合法的 YAML：${document.errors[0].message}`);
+  visit(document, {
+    Alias(_, node) {
+      const line = lineCounter.linePos(node.range[0]).line;
+      throw new Error(
+        `${file}:${line} 用了 YAML 别名 *${node.source}：审计不展开别名，workflow 与 action 里不要用锚点和别名`
+      );
+    }
+  });
   const root = document.contents;
   if (!isMap(root)) throw new Error(`${file} 既不是 workflow 也不是 action（顶层不是映射）`);
   const offenders = [];
-  const check = (node, where, image = false) => {
+  const check = (node, where, kind = 'uses') => {
     if (!isScalar(node) || typeof node.value !== 'string') throw new Error(`${file}: ${where} 必须是字符串`);
+    const ref = node.value;
     // docker 型 action 的 runs.image 只有两种写法：本地 Dockerfile 路径（跟着同一个 commit 走）或 docker:// 镜像
-    if (image && !node.value.startsWith('docker://')) return;
-    if (pinned(node.value)) return;
-    offenders.push(`${file}:${lineCounter.linePos(node.range[0]).line} -> ${node.value}`);
+    if (kind === 'action-image' && !ref.startsWith('docker://')) return;
+    if (kind === 'container' ? PINNED_CONTAINER.test(ref) : pinned(ref)) return;
+    offenders.push(`${file}:${lineCounter.linePos(node.range[0]).line} -> ${ref}`);
+  };
+  const checkContainer = (container, where) => {
+    if (isMap(container)) {
+      if (container.has('image')) check(container.get('image', true), `${where}.image`, 'container');
+    } else check(container, where, 'container');
   };
   const checkSteps = (steps, where) => {
     if (!isSeq(steps)) throw new Error(`${file}: ${where} 必须是列表`);
@@ -73,12 +93,22 @@ export function findUnpinnedUses(file, text) {
       if (!isMap(job)) throw new Error(`${file}: jobs.${name} 必须是映射`);
       if (job.has('uses')) check(job.get('uses', true), `jobs.${name}.uses`);
       if (job.has('steps')) checkSteps(job.get('steps', true), `jobs.${name}.steps`);
+      if (job.has('container')) checkContainer(job.get('container', true), `jobs.${name}.container`);
+      if (job.has('services')) {
+        const services = job.get('services', true);
+        if (!isMap(services)) throw new Error(`${file}: jobs.${name}.services 必须是映射`);
+        for (const { key: service, value } of services.items) {
+          const where = `jobs.${name}.services.${isScalar(service) ? String(service.value) : '?'}`;
+          if (!isMap(value)) throw new Error(`${file}: ${where} 必须是映射`);
+          check(value.get('image', true), `${where}.image`, 'container');
+        }
+      }
     }
   } else if (runs !== undefined) {
     if (!isMap(runs)) throw new Error(`${file}: runs 必须是映射`);
     const using = runs.get('using');
     if (using === 'composite') checkSteps(runs.get('steps', true), 'runs.steps');
-    if (using === 'docker') check(runs.get('image', true), 'runs.image', true);
+    if (using === 'docker') check(runs.get('image', true), 'runs.image', 'action-image');
   } else throw new Error(`${file} 既不是 workflow 也不是 action（没有 jobs 或 runs）`);
   return offenders;
 }
