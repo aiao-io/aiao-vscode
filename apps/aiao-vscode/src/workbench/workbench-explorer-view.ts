@@ -212,6 +212,22 @@ export function createExplorerPane(
   return { pane, header };
 }
 
+/**
+ * 资源管理器节点在 patchChildren 里的身份：树行按路径，区块头按区块，动作按名称，打开的编辑器行按其中的路径。
+ * 新建 / 重命名的输入行没有 key，每次换成新节点（输入框的值与焦点不能被补丁覆盖）。
+ */
+export function explorerNodeKey(element: Element): string | undefined {
+  const own =
+    element.getAttribute('data-tree-path') ??
+    element.getAttribute('data-tree-section') ??
+    element.getAttribute('data-action');
+  if (own !== null) return own;
+  if (element.classList.contains('wb-tree-section-actions')) return 'section-actions';
+  if (element.classList.contains('wb-editor-row'))
+    return element.querySelector(':scope > [data-tree-path]')?.getAttribute('data-tree-path') ?? undefined;
+  return undefined;
+}
+
 /** 区块头 / 标题栏上的图标按钮。 */
 export function createExplorerAction(action: string, label: string, icon: CodiconName): HTMLButtonElement {
   const button = document.createElement('button');
