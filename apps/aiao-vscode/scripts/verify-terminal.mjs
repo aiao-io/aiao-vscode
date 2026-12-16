@@ -115,6 +115,7 @@ const serviceFrame = port => {
   const outer = page.frameLocator(`iframe[title="项目服务 :${port}"]`);
   return runtime === 'vivari' ? outer.frameLocator('iframe') : outer;
 };
+const transientRegistryFailure = /ERR_PNPM_(?:META_FETCH_FAIL|FETCH)|(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENETUNREACH)/i;
 const input = terminal.getByRole('textbox', { name: '终端输入', exact: true }).filter({ visible: true });
 const command = async text => {
   await input.focus();
@@ -195,6 +196,24 @@ async function createProject(name, template = 'vanilla') {
   await page.getByRole('dialog').locator(`input[name="template"][value="${template}"]`).check();
   await page.getByRole('dialog').getByRole('button', { name: '创建项目', exact: true }).click();
   await expect(root.locator('[data-slot="workspace-label"]')).toHaveText(name);
+}
+
+async function runProjectUntilPreview(run, app, heading) {
+  for (let attemptNumber = 1; attemptNumber <= 2; attemptNumber++) {
+    await run.click();
+    await expect(screen).toContainText('pnpm install', { timeout: 120000 });
+    try {
+      await expect(app.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 180000 });
+      return;
+    } catch (cause) {
+      const output = await screen.innerText();
+      if (attemptNumber === 2 || !transientRegistryFailure.test(output)) throw cause;
+      console.log('Transient registry error during pnpm install; retrying project run once');
+      await expect(terminal.locator('[data-terminal-status]')).toContainText('项目已停止', { timeout: 30000 });
+      await expect(run).toBeEnabled({ timeout: 30000 });
+      await page.waitForTimeout(2000);
+    }
+  }
 }
 
 try {
@@ -297,9 +316,7 @@ try {
     const run = root.locator('.wb-title-actions [data-action="run"]');
     const app = serviceFrame(port);
     await attempt(`top-run-${template}-install-start-preview-control-c`, async () => {
-      await run.click();
-      await expect(screen).toContainText('pnpm install', { timeout: 120000 });
-      await expect(app.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 180000 });
+      await runProjectUntilPreview(run, app, heading);
       const counter = template === 'angular' ? 'Count:' : '次数';
       await app.getByRole('button', { name: `${counter} 0`, exact: true }).click();
       await expect(app.getByRole('button', { name: `${counter} 1`, exact: true })).toBeVisible();
