@@ -1,9 +1,15 @@
 name: CI
 
 # 覆盖面（能在 CI 跑的都在这里）：
-#   main：format / lint / typecheck / coverage（vitest 的 jsdom 与 node 两档单测，带覆盖率，任一项低于 80% 即失败）/ build，
+#   （PR 标题与提交说明的检查在单独的 pr-title.yml。这里故意不监听 pull_request 的 edited：改标题时重跑本 workflow、
+#    跳过重 job，会给同一个 SHA 生成一份新的 gate 结果，可能把之前红的 gate 盖成绿的。）
+#   main：Nx 项目图、第三方 action 钉 SHA（scripts/audit/workflow-action-pins.mjs）、需求文档链接（aiao-vscode:requirements-check）、
+#         format / lint / typecheck / coverage（vitest 的 jsdom 与 node 两档单测，带覆盖率，任一项低于 80% 即失败）/ build，
 #         部署链路的离线校验 deploy-test、verify-functions、verify-pages-routing（wrangler pages dev 起本地 Pages），
-#         以及 scripts-test（verify-* 公共参数、webview 补丁、根目录 e2e-static-server 的单测）。
+#         以及 scripts-test（verify-* 公共参数、webview 补丁、需求门禁、commit-lint、action 钉 SHA、gate 覆盖、
+#         根目录 e2e-static-server 的单测）。
+#   gate：汇总 job，needs 全部 job、if: always()，任何 job 不是 success / skipped 即失败。分支保护只需把 gate 设为必需检查；
+#         新增 job 必须加进它的 needs（scripts/ci/workflow-gate.spec.mjs 校验）。
 #   browser：test-browser（真实 Chromium 的基准用例，US-413 本机档回显 P95 ≤ 300ms 照常判定：预热 5 次、100 个样本按最近秩法取 P95）
 #            与 aiao-vscode-e2e（Playwright 自带的 chromium）。
 #   verify-dev：verify-* 采证脚本连 `nx serve aiao-vscode`（4320），含 vivari / nodepod 托管运行时与 offline / export。
@@ -53,6 +59,15 @@ jobs:
         uses: ./.github/actions/setup-workspace
         with:
           save-metadata-cache: 'true'
+      - name: Nx project graph
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm exec nx show projects
+      - name: Action pins
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm nx run @aiao-vscode/source:audit-action-pins --output-style=static
+      - name: Requirements links
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm nx run aiao-vscode:requirements-check --output-style=static
       # --all：PR 检出没有本地 main 分支，不带 --all 时 nx 会去 diff main 并直接报错
       - name: Format
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -309,3 +324,24 @@ jobs:
             ${{ runner.temp }}/hosts.log
           retention-days: 7
           if-no-files-found: error
+
+  gate:
+    name: gate
+    needs: [main, browser, verify-dev, verify-prod]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # needs 的结果整体经 env 传进来逐个判，不在脚本里逐个列 job：新增 job 只需加进 needs（workflow-gate.spec 校验）
+      - name: Assert all jobs green
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          echo "job 结果："
+          echo "$NEEDS" | jq -r 'to_entries[] | "  \(.key)\t\(.value.result)"'
+          failed=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key')
+          if [ -n "$failed" ]; then
+            echo "❌ 未通过：$(echo $failed)"
+            exit 1
+          fi

@@ -1,0 +1,85 @@
+name: Dependency review
+
+# PR 里新增 / 升级依赖时，比对 base 与 head 的依赖图，命中已知漏洞就拦下来（照 aiao-io/rxdb 的 dependency-review.yml）。
+# 依赖图不可用时，改用 pnpm audit 检查整个锁文件，同样从 high 起拦。
+#
+# 补的是一个真实缺口：Dependabot 的安全更新只在漏洞已经合进 main 之后才开 PR，这条流水线在「引入的那一刻」就说话。
+# 只在 pull_request 上跑：push 到 main 时依赖图没有可比的 base，跑了也没结论。
+#
+# rxdb 那份的 allow-ghsas 例外全部来自它的小程序 demo（Taro 锁死的 decompress / html-minifier / vite 4），
+# 本仓库没有这些依赖，不带任何例外。
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'patches/**'
+      - '.github/dependabot.yml'
+      - '.github/workflows/dependency-review.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: dependency review
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: tree:0
+
+      - name: Check dependency graph
+        id: dependency-graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="https://api.github.com/repos/${GITHUB_REPOSITORY}/dependency-graph/sbom"
+          code=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "${endpoint}")
+          case "${code}" in
+            200)
+              echo 'enabled=true' >> "${GITHUB_OUTPUT}"
+              ;;
+            404)
+              echo '::notice::Dependency graph 不可用，改用 pnpm audit 检查整个锁文件'
+              echo 'enabled=false' >> "${GITHUB_OUTPUT}"
+              ;;
+            *)
+              echo "读取 dependency graph 失败，HTTP ${code}" >&2
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        if: steps.dependency-graph.outputs.enabled == 'true'
+        with:
+          # high 起拦。moderate 在上千个传递依赖的工作区里几乎天天有，全拦会让这道门禁很快被当成噪音关掉；
+          # moderate 及以下仍会出现在 PR 摘要里，只是不阻塞。
+          fail-on-severity: high
+
+      # audit 直接读取锁文件，不需要安装 PR 里的依赖或执行它们的安装脚本。
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        if: steps.dependency-graph.outputs.enabled == 'false'
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.dependency-graph.outputs.enabled == 'false'
+        with:
+          node-version-file: .nvmrc
+      - name: Audit lockfile when the dependency graph is unavailable
+        if: steps.dependency-graph.outputs.enabled == 'false'
+        run: pnpm audit --audit-level=high

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Usage and design questions / 使用与设计问题
+    url: https://github.com/aiao-io/aiao-vscode/issues/new?template=question.yml
+    about: Ask a question in English or Chinese. 欢迎用中文或英文提问。
+  - name: 🌐 Aiao Code
+    url: https://vscode.aiao.io/
+    about: Try the deployed workbench. 在线试用浏览器开发工作台。
+  - name: 📦 AiaoRX (data layer) issues
+    url: https://github.com/aiao-io/rxdb/issues
+    about: Problems in @aiao/* packages belong to aiao-io/rxdb. @aiao/* 包的问题请提到 aiao-io/rxdb。

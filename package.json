@@ -71,6 +71,7 @@
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "4.1.11",
     "angular-eslint": "22.8.0",
+    "entities": "9.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "happy-dom": "21.0.4",
@@ -92,7 +93,8 @@
     "typescript-eslint": "^8.75.0",
     "vite": "8.4.2",
     "vitest": "4.1.11",
-    "wrangler": "4.173.1"
+    "wrangler": "4.173.1",
+    "yaml": "2.9.0"
   },
   "engines": {
     "node": ">=26",
@@ -115,7 +117,21 @@
         "executor": "nx:run-commands",
         "cache": false,
         "options": {
-          "command": "node --test scripts/*.spec.mjs"
+          "command": "node --test \"scripts/**/*.spec.mjs\""
+        }
+      },
+      "audit-action-pins": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node scripts/audit/workflow-action-pins.mjs"
+        }
+      },
+      "commit-lint": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node scripts/commit-lint.mjs"
         }
       }
     }

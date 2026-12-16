@@ -13,7 +13,7 @@
 
 一个必须保留的前提：**aiao-vscode 已接入真实 WebContainer，支持 Node、npm/pnpm、开发服务器和源码双向同步。**
 不能把「新增能运行 Node 的终端」列为相对 Vivari 的功能缺口。
-复验入口为 [`createWebContainerRuntime()`](../src/workbench/terminal/webcontainer-runtime.ts)、
+复验入口为 `createWebContainerRuntime()`（当时在 `src/workbench/terminal/webcontainer-runtime.ts`，该文件在拆分前已删除，WebContainer 接入现为 `webcontainer-adapter.ts`）、
 [`projectRunPlan()`](../src/workbench/terminal/project-command.ts) 与
 [已有终端验收报告](../benchmarks/browser-workbench-terminal.json)。
 
@@ -52,7 +52,7 @@ RxDB 保存项目元数据、恢复草稿和偏好，CodeMirror 提供编辑，D
 入口为 [`WorkbenchSession`](../src/workbench/session.ts)、
 [`GitWorkbenchRuntime`](../src/workbench/git/git-runtime.ts)、
 [`createCompiler()`](../src/workbench/compiler-client.ts) 与
-[`createWebContainerRuntime()`](../src/workbench/terminal/webcontainer-runtime.ts)。
+`createWebContainerRuntime()`。
 
 因此，比较应分成「运行平台」和「工作台体验」两层；整个 RxDB 仓库其他包的能力不自动算作 IDE 已有能力。
 
@@ -76,7 +76,7 @@ RxDB 保存项目元数据、恢复草稿和偏好，CodeMirror 提供编辑，D
 | 对照项       | Vivari 源码符号                                                                                         | aiao-vscode 源码或文档                                                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | 语言服务     | [`IdeController.configureLanguageService()`、`ensureBackgroundModels()`、`ensureModel()`][v-controller] | [`AppComponent`](../src/app/app.component.ts) 中 `CodeEditor` 创建与扩展注入；[`formatWorkbenchSource()`](../src/workbench/formatter.ts) |
-| 文件同步     | [`IdeController.saveFile()`][v-controller]、[`FsServer`][v-fs-server]                                   | [`createWebContainerRuntime()`](../src/workbench/terminal/webcontainer-runtime.ts) 内 `readFiles()`、`scan()`、`sync()`                  |
+| 文件同步     | [`IdeController.saveFile()`][v-controller]、[`FsServer`][v-fs-server]                                   | `createWebContainerRuntime()` 内 `readFiles()`、`scan()`、`sync()`                                                                       |
 | 依赖缓存     | [`hashDepKey()`、`createDepCache()`][v-depcache]、[`shouldPersist()`][v-fs-worker]                      | [终端生命周期与同步范围](../README.md#浏览器交互终端)                                                                                    |
 | Git          | [`ScmSession`][v-scm]、[`createGitFs()`][v-git-fs]                                                      | [`WorkbenchBackend`](../src/workbench/session.ts)、[`createGitHubBackend()`](../src/workbench/git/github/github-backend.ts)              |
 | 预览         | [`BootOptions.previewOrigin`、`previewWildcardDomain`][v-types]、[`PreviewPanel`][v-preview]            | [`mountPreview()`](../src/workbench/preview/preview-sandbox.ts)、[两类预览的行为说明](../README.md#浏览器交互终端)                       |
@@ -219,7 +219,7 @@ Python 与 Notebook 需要明确用户场景和资源预算。
 
 源码实证：`scheduleScan()` 防抖 150ms 后触发 `flush()`；`scan()` 经 `readFiles()`
 遍历并读取同步范围中的所有普通文件，再计算写入与删除差异。
-复验入口为 [`createWebContainerRuntime()`](../src/workbench/terminal/webcontainer-runtime.ts) 内上述符号。
+复验入口为 `createWebContainerRuntime()` 内上述符号。
 
 推断：扩大项目容量或增加高频代码生成后，成本会随同步范围增长。
 建议先测事件合并频率、扫描字节数与回写耗时，再评估按变化路径读取；
@@ -248,7 +248,7 @@ Vivari 值得学的是分层、批量跨线程操作和兼容性验证。
 因此不建议将大块运行时代码直接搬入受本仓库 TS strict 约束的公共包。
 
 如后续评估 Vivari 替代 WebContainer，可沿现有
-[`TerminalContainer`、`TerminalRuntime`](../src/workbench/terminal/webcontainer-runtime.ts) 边界增加独立适配原型。
+`TerminalContainer`、`TerminalRuntime` 边界增加独立适配原型。
 两者都提供 mount、spawn、文件访问与服务事件，但 Vivari 公开的
 [`SpawnOptions`][v-types] 和 [`VivariProcess`][v-process] 与我们依赖的终端尺寸调整、`jsh` Shell 和状态标记行为不同。
 因此它不是直接替换 import 就能完成的兼容实现。
