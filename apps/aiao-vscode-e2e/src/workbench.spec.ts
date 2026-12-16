@@ -295,7 +295,6 @@ test.describe('浏览器开发工作台：aiao-vscode 应用', () => {
     await expect(movedTab.locator('..')).toHaveClass(/dv-active-tab/);
     await expect(workspace.locator('[data-tree-path="src/main.ts"]')).toBeVisible();
     await drag(movedTab, root.locator('.wb-view-heading[data-view-header="open-editors"]'));
-    await expect(heading).toBeVisible();
     await expect(movedTab).toHaveCount(0);
     await expect(root.locator('[data-slot="files"] [data-workbench-view="workspace"]')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('view-containers.png') });

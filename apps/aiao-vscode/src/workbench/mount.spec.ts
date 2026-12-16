@@ -975,6 +975,44 @@ describe('VS Code 风格工作台', () => {
     expect(handle.session.state.projectId).toBe('one');
   });
 
+  // 菜单条目的禁用状态若只在打开那一刻算一次，忙碌期间打开的菜单就一直是禁用的，忙碌结束也点不了
+  // （verify-offline 在 CI 上偶发失败：重新运行预览后的 Git 刷新还没完就打开了标题菜单）。
+  it('已打开的标题菜单随忙碌状态刷新：初始化结束后同一个菜单里的条目变为可用', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const { host, handle } = fixture(true, '/browser-workbench-assets/', gate);
+    const menu = await openTitleMenu(host);
+    const create = menuItem(menu, 'new-project');
+    expect(create.disabled).toBe(true);
+    release();
+    await handle.ready;
+    await vi.waitFor(() => expect(create.disabled).toBe(false));
+    expect(menu.isConnected).toBe(true);
+    expect(menuItem(menu, 'import').disabled).toBe(false);
+  });
+
+  it('重新运行预览后的 Git 刷新未完成时打开标题菜单，刷新结束后同一个菜单里的新建项目变为可用', async () => {
+    const { host, handle, backend } = fixture();
+    await handle.ready;
+    let finishStatus!: () => void;
+    vi.mocked(backend.status).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishStatus = () => resolve({ branch: 'main', head: null, entries: [] });
+        })
+    );
+    await click(host, '[data-action="rerun-preview"]');
+    await vi.waitFor(() => expect(finishStatus).toBeTypeOf('function'));
+    const menu = await openTitleMenu(host);
+    const create = menuItem(menu, 'new-project');
+    expect(create.disabled).toBe(true);
+    finishStatus();
+    await vi.waitFor(() => expect(create.disabled).toBe(false));
+    expect(menu.isConnected).toBe(true);
+  });
+
   it('首次打开空目录不初始化项目，资源管理器显示欢迎视图', async () => {
     const { host, handle, backend } = fixture(false);
     await handle.ready;
