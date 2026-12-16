@@ -50,14 +50,14 @@ Ported from aiao-io/rxdb `main` (bc30421ef) and trimmed to this repository:
 
 Repository settings that are **not** in place yet (maintainer to-do):
 
-- **Dependency graph is off.** Until a maintainer enables it (Settings → Security → Dependency graph), `dependency-review` fails on every pull request that touches dependencies, Dependabot's included. It is not part of `gate` and does not block merging.
+- **Dependency graph is off.** When GitHub's SBOM endpoint returns 404, `dependency-review` runs `pnpm audit --audit-level=high` on the entire lockfile. This also catches existing high and critical vulnerabilities. Other API errors fail the job. Enabling Dependency graph in Settings → Security restores GitHub's comparison of the PR against its base.
 - **`main` has no branch protection or ruleset.** `gate` and `pr-title` are therefore not required checks yet, and a pull request can be merged with red CI. Once protection is turned on, require both `gate` (from `ci.yml`) and `pr-title` (from `pr-title.yml`).
 
 Not ported: rxdb's `audit:workspace-patches`. It guards against `patchedDependencies` covering a runtime dependency of a package published to npm, because the patch does not ship with the package. This repository publishes nothing to npm: both projects are private apps, and the deployed `dist/browser` and runtime hosts are built here with the patches applied (`@vivari/core` is bundled into the vivari host, `typescript` is a build tool), so the patched code is exactly what ships.
 
 ### Known issues
 
-- Dependency graph is off, so `dependency-review` skips the action after reporting the repository setting until a maintainer enables it (see "Gates inherited from aiao-io/rxdb").
+- Until a maintainer enables Dependency graph, `dependency-review` checks the whole lockfile with `pnpm audit` (see "Gates inherited from aiao-io/rxdb").
 - `main` has no branch protection or ruleset: `gate` and `pr-title` are not required checks yet, and red CI does not block merging.
 - Copied from aiao-io/rxdb and no longer following upstream: `scripts/commit-lint.mjs` and `scripts/commitizen.mjs` (trimmed: no husky mode, no `wip` / `Release` exception, one ASCII space after the colon, this repository's scopes), `scripts/audit/workflow-action-pins.mjs` (rewritten to parse YAML and to require digests on `docker://`), the requirement templates under `apps/aiao-vscode/requirements/` and `requirements/reviews/`, `.github/workflows/codeql.yml` and `.github/workflows/dependency-review.yml`. Written here rather than copied: `scripts/ci/workflow-gate.mjs`, `.github/workflows/pr-title.yml`, `apps/aiao-vscode/scripts/check-requirements.mjs`. Fixes in rxdb's versions have to be brought over by hand.
 - The requirement gate only checks links. The stories still use the IDs they had in aiao-io/rxdb (US-404 to US-413, `epic: epic-003-ui-developer-tools`) instead of the `VSCODE-US-XXX` frontmatter structure, so the full story gate of the sibling repositories (YAML, AC numbering, dependencies, derived views) does not apply yet; see `apps/aiao-vscode/requirements/CONVENTIONS.md`.

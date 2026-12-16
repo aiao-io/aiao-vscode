@@ -1,6 +1,7 @@
 name: Dependency review
 
 # PR 里新增 / 升级依赖时，比对 base 与 head 的依赖图，命中已知漏洞就拦下来（照 aiao-io/rxdb 的 dependency-review.yml）。
+# 依赖图不可用时，改用 pnpm audit 检查整个锁文件，同样从 high 起拦。
 #
 # 补的是一个真实缺口：Dependabot 的安全更新只在漏洞已经合进 main 之后才开 PR，这条流水线在「引入的那一刻」就说话。
 # 只在 pull_request 上跑：push 到 main 时依赖图没有可比的 base，跑了也没结论。
@@ -18,6 +19,7 @@ on:
       - 'pnpm-workspace.yaml'
       - 'patches/**'
       - '.github/dependabot.yml'
+      - '.github/workflows/dependency-review.yml'
 
 permissions:
   contents: read
@@ -53,7 +55,7 @@ jobs:
               echo 'enabled=true' >> "${GITHUB_OUTPUT}"
               ;;
             404)
-              echo 'dependency graph 未开启，跳过 dependency review'
+              echo '::notice::Dependency graph 不可用，改用 pnpm audit 检查整个锁文件'
               echo 'enabled=false' >> "${GITHUB_OUTPUT}"
               ;;
             *)
@@ -68,3 +70,16 @@ jobs:
           # high 起拦。moderate 在上千个传递依赖的工作区里几乎天天有，全拦会让这道门禁很快被当成噪音关掉；
           # moderate 及以下仍会出现在 PR 摘要里，只是不阻塞。
           fail-on-severity: high
+
+      # audit 直接读取锁文件，不需要安装 PR 里的依赖或执行它们的安装脚本。
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        if: steps.dependency-graph.outputs.enabled == 'false'
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.dependency-graph.outputs.enabled == 'false'
+        with:
+          node-version-file: .nvmrc
+      - name: Audit lockfile when the dependency graph is unavailable
+        if: steps.dependency-graph.outputs.enabled == 'false'
+        run: pnpm audit --audit-level=high
