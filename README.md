@@ -57,7 +57,7 @@ Not ported: rxdb's `audit:workspace-patches`. It guards against `patchedDependen
 
 ### Known issues
 
-- Dependency graph is off, so `dependency-review` fails on every pull request that touches dependencies until a maintainer enables it (see "Gates inherited from aiao-io/rxdb").
+- Dependency graph is off, so `dependency-review` skips the action after reporting the repository setting until a maintainer enables it (see "Gates inherited from aiao-io/rxdb").
 - `main` has no branch protection or ruleset: `gate` and `pr-title` are not required checks yet, and red CI does not block merging.
 - Copied from aiao-io/rxdb and no longer following upstream: `scripts/commit-lint.mjs` and `scripts/commitizen.mjs` (trimmed: no husky mode, no `wip` / `Release` exception, one ASCII space after the colon, this repository's scopes), `scripts/audit/workflow-action-pins.mjs` (rewritten to parse YAML and to require digests on `docker://`), the requirement templates under `apps/aiao-vscode/requirements/` and `requirements/reviews/`, `.github/workflows/codeql.yml` and `.github/workflows/dependency-review.yml`. Written here rather than copied: `scripts/ci/workflow-gate.mjs`, `.github/workflows/pr-title.yml`, `apps/aiao-vscode/scripts/check-requirements.mjs`. Fixes in rxdb's versions have to be brought over by hand.
 - The requirement gate only checks links. The stories still use the IDs they had in aiao-io/rxdb (US-404 to US-413, `epic: epic-003-ui-developer-tools`) instead of the `VSCODE-US-XXX` frontmatter structure, so the full story gate of the sibling repositories (YAML, AC numbering, dependencies, derived views) does not apply yet; see `apps/aiao-vscode/requirements/CONVENTIONS.md`.
