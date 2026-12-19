@@ -111,7 +111,14 @@ BOM、行尾和末尾换行变化单独说明，二进制只显示字节信息�
 「同步更改」先拉取，再提交并推送暂存内容；没有暂存内容时只拉取。拉取和同步前须保存未保存编辑。
 入口位于源代码管理面板、标题栏、状态栏及命令面板的 `Git: 推送 / 拉取 / 同步更改`。
 
-导出 ZIP 包含源码、资源、依赖锁、暂存区和 `.git`，不包含构建缓存。导入到全新项目空间，
+在「工作区」菜单可切换分支，也可从选定的分支头新建分支。GitHub 工作区保存的修改以账号和分支区分，重开后恢复，暂存集仅在内存保留。
+仓库超过 16 个文件、单个文件超过 2 MiB 或文件合计超过 20 MiB 时，先加载路径与可用入口，点击文件再读取正文。搜索、运行与预览只使用已加载的内容。已加载内容仍受单文件和总大小限制。
+GitHub 导出只包含当前提交的源码。归档接口指向外部下载域时，工作台从相同提交的文件生成 ZIP，受工作台文件数和大小限制。
+
+独立的本地项目可以从「工作区」选择「发布到 GitHub」。请先保存并核对目标账号和全部文件，默认创建私有仓库。
+发布后保留本地项目，新仓库出现在最近项目中。GitHub 的初始化提交保留在历史里，下一次提交的树完整对应项目快照。
+
+本地项目导出 ZIP 包含源码、资源、依赖锁、暂存区和 `.git`，不包含构建缓存。导入到全新项目空间，
 不覆盖已有仓库。导出后可在 Node.js 26 与 pnpm 12 下执行 `pnpm install --frozen-lockfile`、
 `pnpm build`，继续使用普通 Git。
 
@@ -263,6 +270,6 @@ pnpm nx run aiao-vscode:verify-runtimes --url=http://localhost:4320/
 
 运行方式对比（[US-409](requirements/stories/US-409-browser-runtime-comparison.md)）：`verify-runtimes` 对每种运行方式 × 四个模板
 测本地预览、运行到服务页、改动生效与停止后再运行的耗时，以及下载量和浏览器进程内存，
-默认每格 3 次取中位数，报告写入 `benchmarks/browser-workbench-runtimes.json`。可用 `--runtimes=`、`--templates=`、
+默认仅比较 esbuild-wasm 和 WebContainer。每格三轮，汇总成功轮次的中位数与范围，失败单列。完整矩阵和最小冒烟的复跑命令见[运行时对比](requirements/plans/runtime-verification.md)。可用 `--runtimes=`、`--templates=`、
 `--repeat=` 缩小范围，`--out=` 改报告路径。跑 vivari、Nodepod 时 `--url=` 模式要求宿主服务已在运行（`serve` 会带起），`--production` 模式脚本自己起。
 页面级内存会把同站宿主 iframe 与 Worker 的共享内存算进来，跨运行时比较以浏览器进程树 RSS 为准。

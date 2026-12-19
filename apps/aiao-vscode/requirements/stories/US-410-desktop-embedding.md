@@ -1,15 +1,17 @@
 ---
 id: US-410
 title: 作为集成应用嵌入 Aiao Desktop
-status: In Review
+status: Done
 priority: Medium
 epic: epic-003-ui-developer-tools
 created: 2026-11-13
-updated: 2026-11-13
+updated: 2026-12-20
 tags: [aiao-vscode, orbit, micro-frontend, deploy]
 ---
 
 # 作为集成应用嵌入 Aiao Desktop
+
+[PR #17](https://github.com/aiao-io/aiao-vscode/pull/17) · [本轮验收记录](../plans/workbench-verification.md)
 
 作为在 Aiao Desktop 里写代码的人，我要在桌面的窗口里打开 Aiao Code，像直接访问 vscode.aiao.io 一样新建项目、编辑和跑终端。
 桌面方的需求是 [ADESK-US-203](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/stories/application/ADESK-US-203-aiao-code.md)（接入契约见 aiao-desktop 的 [D-12](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/aiao-desktop/requirements/decisions.md#d-12集成应用的接入契约)），本故事只管 Aiao Code 这一侧。

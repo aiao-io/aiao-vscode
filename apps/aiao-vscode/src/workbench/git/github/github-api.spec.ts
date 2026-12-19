@@ -32,6 +32,16 @@ describe('GitHub API client', () => {
     return { url, init: init ?? {} };
   }
 
+  it('保留递归树和补全子树里文件的字节数', async () => {
+    const item = { path: 'file', type: 'blob', mode: '100644', sha: 'blob', size: 1234 };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ tree: [item] }));
+    expect(await api.getTreeFiles('octo', 'repo', 'root')).toMatchObject([{ path: 'file', size: 1234 }]);
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ tree: [], truncated: true }))
+      .mockResolvedValueOnce(jsonResponse({ tree: [{ type: 'tree', sha: 'sub', path: 'src' }] }))
+      .mockResolvedValueOnce(jsonResponse({ tree: [item] }));
+    expect(await api.getTreeFiles('octo', 'repo', 'root2')).toMatchObject([{ path: 'src/file', size: 1234 }]);
+  });
   it('sends required headers and Bearer token on every request', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ login: 'octo', avatar_url: 'https://a.example/a.png' }));
     const tokenApi = createGitHubApi({ getToken: async () => 'token-1', fetchFn: fetchMock });
@@ -44,6 +54,18 @@ describe('GitHub API client', () => {
       Authorization: 'Bearer token-1',
       'User-Agent': 'aiao-vscode'
     });
+  });
+
+  it('只跟随 GitHub API 同源分页，不重复请求相同的分页地址', async () => {
+    for (const link of [
+      'https://example.com/user/repos?page=2',
+      'https://api.github.com/user/repos?sort=updated&per_page=100&page=1'
+    ]) {
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValueOnce(jsonResponse([], { headers: { Link: '<' + link + '>; rel="next"' } }));
+      await expect(api.listMyRepositories()).rejects.toMatchObject({ code: 'invalid_response' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('parses the authenticated user', async () => {
@@ -221,9 +243,12 @@ describe('GitHub API client', () => {
 
   it('walks truncated trees by fetching subtree trees and merges blob paths', async () => {
     fetchMock.mockResolvedValueOnce(
+      jsonResponse({ truncated: true, tree: [{ path: 'sub', type: 'tree', sha: 'omitted' }] })
+    );
+    fetchMock.mockResolvedValueOnce(
       jsonResponse({
         sha: 'root-sha',
-        truncated: true,
+        truncated: false,
         tree: [
           { path: 'a.ts', mode: '100644', type: 'blob', sha: 'blob-a' },
           { path: 'sub', mode: '040000', type: 'tree', sha: 'tree-sub' }
@@ -241,13 +266,17 @@ describe('GitHub API client', () => {
       { path: 'a.ts', sha: 'blob-a', mode: '100644' },
       { path: 'sub/b.ts', sha: 'blob-b', mode: '100755' }
     ]);
-    expect(calledUrl(1).url).toContain('/git/trees/tree-sub');
+    expect(calledUrl(1).url).toMatch(/\/git\/trees\/root-sha$/);
+    expect(calledUrl(2).url).toContain('/git/trees/tree-sub');
   });
 
   it('keeps identical subtree SHAs under each directory path', async () => {
     fetchMock.mockResolvedValueOnce(
+      jsonResponse({ truncated: true, tree: [{ path: 'sub', type: 'tree', sha: 'omitted' }] })
+    );
+    fetchMock.mockResolvedValueOnce(
       jsonResponse({
-        truncated: true,
+        truncated: false,
         tree: [
           { path: 'src', type: 'tree', sha: 'tree-shared' },
           { path: 'lib', type: 'tree', sha: 'tree-shared' }
@@ -319,9 +348,9 @@ describe('GitHub API client', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       base_tree: 'base-tree',
       tree: [
-        { path: 'a.ts', mode: '100644', content: 'hello' },
-        { path: 'logo.png', mode: '100644', sha: 'blob-logo' },
-        { path: 'gone.ts', sha: null }
+        { type: 'blob', path: 'a.ts', mode: '100644', content: 'hello' },
+        { type: 'blob', path: 'logo.png', mode: '100644', sha: 'blob-logo' },
+        { type: 'blob', path: 'gone.ts', sha: null }
       ]
     });
 
@@ -364,6 +393,22 @@ describe('GitHub API client', () => {
     expect(calledUrl().url).toContain('/git/refs/heads/feature%23hash');
   });
 
+  it('creates a new branch from a chosen sha and omits a base for complete snapshot trees', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ref: 'refs/heads/task/one' }));
+    await api.createBranch('octo', 'one', 'task/one', 'head');
+    expect(calledUrl().url).toBe('https://api.github.com/repos/octo/one/git/refs');
+    expect(calledUrl().init.method).toBe('POST');
+    expect(JSON.parse(String(calledUrl().init.body))).toEqual({ ref: 'refs/heads/task/one', sha: 'head' });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ sha: 'tree' }));
+    await api.createTree('octo', 'one', null, [{ path: 'a', content: 'x' }]);
+    expect(JSON.parse(String(calledUrl(1).init.body))).toEqual({
+      tree: [{ path: 'a', mode: '100644', type: 'blob', content: 'x' }]
+    });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ full_name: 'octo/two' }));
+    await api.createRepository('two', true, true);
+    expect(JSON.parse(String(calledUrl(2).init.body))).toEqual({ name: 'two', private: true, auto_init: true });
+  });
+
   it('creates a repository for the authenticated user', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ full_name: 'octo/new-repo', clone_url: 'https://github.com/octo/new-repo.git', private: true })
@@ -376,6 +421,12 @@ describe('GitHub API client', () => {
     expect(url).toBe('https://api.github.com/user/repos');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'new-repo', private: true });
+  });
+
+  it('归档的跨域重定向由工作台处理，浏览器不自动跟随', async () => {
+    fetchMock.mockResolvedValueOnce({ type: 'opaqueredirect', status: 0, headers: new Headers() });
+    await expect(api.getZipball('octo', 'one', 'head')).rejects.toMatchObject({ code: 'archive_redirect' });
+    expect(calledUrl().init.redirect).toBe('manual');
   });
 
   it('fetches zipballs with the raw accept header', async () => {

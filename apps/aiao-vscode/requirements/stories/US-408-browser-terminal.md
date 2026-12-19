@@ -1,15 +1,17 @@
 ---
 id: US-408
 title: 浏览器 Node 交互终端与项目运行信息
-status: In Review
+status: Done
 priority: Medium
 epic: epic-003-ui-developer-tools
 created: 2026-11-06
-updated: 2026-11-06
+updated: 2026-12-20
 tags: [aiao-vscode, terminal, webcontainer, node]
 ---
 
 # 浏览器 Node 交互终端
+
+[PR #17](https://github.com/aiao-io/aiao-vscode/pull/17) · [本轮验收记录](../plans/workbench-verification.md)
 
 作为开发者，我要在 aiao-vscode 里输入 Node.js、npm、pnpm 命令，看到项目启动输出、报错和服务预览。
 用户在本次会话明确选择 WebContainer 浏览器运行环境。本故事承接 US-404 原范围之外的交互终端。

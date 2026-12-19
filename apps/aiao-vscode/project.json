@@ -304,6 +304,12 @@
         "command": "node deploy/verify-pages-routing.mjs"
       }
     },
+    "verify-github-publish": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["build"],
+      "options": { "command": "pnpm exec playwright test -c apps/aiao-vscode-e2e/workbench.config.ts github.spec.ts" }
+    },
     "verify-github-auth": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -326,6 +332,14 @@
       "options": {
         "cwd": "apps/aiao-vscode",
         "command": "node scripts/verify-terminal.mjs"
+      }
+    },
+    "verify-runtime-smoke": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "node scripts/verify-runtime-smoke.mjs"
       }
     },
     "verify-runtimes": {

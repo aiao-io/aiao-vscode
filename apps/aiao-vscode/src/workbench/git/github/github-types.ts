@@ -39,6 +39,7 @@ export interface GitHubTreeEntry {
   readonly path: string;
   readonly sha: string;
   readonly mode: string;
+  readonly size?: number;
 }
 
 export interface GitHubCommitInfo {
@@ -54,6 +55,7 @@ export interface GitHubCommitSummary {
 }
 
 export type GitHubApiErrorCode =
+  | 'archive_redirect'
   | 'auth_required'
   | 'not_found'
   | 'forbidden'

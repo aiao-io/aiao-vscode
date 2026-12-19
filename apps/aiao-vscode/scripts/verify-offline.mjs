@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { expect } from 'playwright/test';
 import { verifyOptions } from './verify-options.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -84,6 +85,22 @@ async function waitForCache(urls) {
   }
 }
 
+// US-405: exercise the actual shortcut and undo before and after an offline reload.
+async function formatAndUndo() {
+  const editor = page.locator('[data-editor-path="src/main.ts"]').getByRole('textbox', { name: '项目源码' });
+  const text = async () => (await editor.locator('.cm-line').allTextContents()).join('\n');
+  // 预览已可交互时，运行操作可能还在刷新 Git 状态，工作台此时会忽略格式化快捷键。
+  await expect(page.locator('[data-action="rerun-preview"]')).toBeEnabled();
+  await editor.focus();
+  await expect(editor).toBeFocused();
+  const before = await text();
+  await page.keyboard.press('Shift+Alt+F');
+  await expect.poll(text, { timeout: 15000 }).toContain("from './label'");
+  await expect(page.locator('[data-slot="save-status"]')).toContainText('未保存');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(text).toBe(before);
+}
+
 try {
   await mkdir(reportDirectory, { recursive: true });
   const traversal = await fetch(`http://127.0.0.1:${address.port}/%2e%2e%2fpackage.json`);
@@ -114,6 +131,7 @@ try {
   await page.getByRole('button', { name: '初始化 Demo 项目', exact: true }).waitFor({ timeout: 30000 });
   await context.setOffline(false);
   const ids = {};
+  let formatterChunks;
   for (const template of ['vanilla', 'react', 'vue', 'angular']) {
     console.log('Template:', template);
     await page.getByRole('button', { name: '应用程序菜单', exact: true }).click();
@@ -132,6 +150,13 @@ try {
     await frame.getByRole('button').click({ timeout: 60000 });
     await frame.getByRole('button').filter({ hasText: /1/ }).waitFor();
     ids[template] = await page.locator('[data-action="workspace"]').getAttribute('data-project-id');
+    if (template === 'vanilla') {
+      const before = new Set(requests);
+      await formatAndUndo();
+      formatterChunks = [...requests].filter(url => !before.has(url) && /^\/chunk-[^/]+\.js$/.test(url));
+      assert.ok(formatterChunks.length, '首次格式化应按需加载插件');
+      await waitForCache(formatterChunks);
+    }
   }
   await page.screenshot({ path: join(reportDirectory, 'browser-workbench-ui.png'), fullPage: true });
   await context.setOffline(true);
@@ -145,6 +170,7 @@ try {
     const frame = page.frameLocator('iframe[title="项目隔离预览"]');
     await frame.getByRole('button').click({ timeout: 60000 });
     await frame.getByRole('button').filter({ hasText: /1/ }).waitFor();
+    if (template === 'vanilla') await formatAndUndo();
   }
   await context.setOffline(false);
   const manifestRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/ngsw.json');
@@ -163,6 +189,8 @@ try {
     startupRequestCount: coldRequests.length,
     installSignalWarmedMonaco: true,
     offlineReload: true,
+    offlineFormatAndUndo: true,
+    lazyFormatterChunks: formatterChunks.length,
     consoleErrors: errors
   };
   await writeFile(join(reportDirectory, 'browser-workbench-offline.json'), JSON.stringify(report, null, 2));

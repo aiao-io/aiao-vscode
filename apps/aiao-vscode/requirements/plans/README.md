@@ -11,3 +11,8 @@
 产品规则整理在对应 story；计划记录研究结论、依赖与实施切片，不能替代实现证据。文件名用 `<主题>-verification.md` 区分验收记录、`<主题>-tasks.md` 区分实施清单，历史归档用 `<主题>-<日期>.md`。
 
 本应用拆分前写下的实施与验收记录（如 [markdown-extension-implementation.md](../markdown-extension-implementation.md)）仍在需求根目录，按原路径保留，不搬进本目录：aiao-desktop 等仓库按这些路径引用它们。新记录写在本目录。
+
+## 2026-12-20
+
+- [工作台验收记录](workbench-verification.md)涵盖格式化、GitHub、原生目录、桌面和回显。
+- [浏览器运行时对比](runtime-verification.md)列出三轮交替测试、独立源冒烟、失败复核和选型建议。

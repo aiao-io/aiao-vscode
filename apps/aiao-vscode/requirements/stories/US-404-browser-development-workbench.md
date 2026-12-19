@@ -1,15 +1,17 @@
 ---
 id: US-404
 title: 浏览器本地开发工作台
-status: In Review
+status: Done
 priority: Medium
 epic: epic-003-ui-developer-tools
 created: 2026-11-02
-updated: 2026-11-03
+updated: 2026-12-20
 tags: [code-editor, browser-workspace, opfs, git, playground, angular, aiao-vscode]
 ---
 
 # 用户故事：浏览器本地开发工作台
+
+[PR #17](https://github.com/aiao-io/aiao-vscode/pull/17) · [本轮验收记录](../plans/workbench-verification.md)
 
 ## 作为/我想要/以便
 
@@ -96,7 +98,7 @@ owner 已授权把工作台升为 `aiao-vscode` 应用实现本故事，不再�
 
 验收证据：阶段 A 留可重跑 fixture、依赖清单、浏览器版本和原始结果；B / C 的工作区、编译与消息协议先写红测，
 组合行为以真实浏览器 e2e、原生 Git 校验和仓外安装构建关闭。内核测试覆盖率不低于 80%；若修改 RxDB 核心，其覆盖率不低于 90%。
-验收入口与原始结果见下方「验收证据」；故事合并前保持 In Review，不以分支验证代替合并。
+验收入口与原始结果见下方「验收证据」。状态随实现 PR 合并生效。
 
 ## 验收证据
 

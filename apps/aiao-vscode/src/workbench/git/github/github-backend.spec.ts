@@ -1,9 +1,11 @@
+import { unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkbenchSession, type WorkbenchFiles } from '../../session.js';
 import { GIT_WORKBENCH_LIMITS, GitWorkbenchError } from '../git-protocol.js';
 import type { GitHubApi } from './github-api.js';
 import { GitHubApiError } from './github-api.js';
 import { createGitHubBackend } from './github-backend.js';
+import { createGitHubChangesStore } from './github-changes.js';
 
 function makeApi(): { [K in keyof GitHubApi]: ReturnType<typeof vi.fn> } {
   return {
@@ -22,6 +24,7 @@ function makeApi(): { [K in keyof GitHubApi]: ReturnType<typeof vi.fn> } {
     createTree: vi.fn(),
     createCommit: vi.fn(),
     updateRef: vi.fn(),
+    createBranch: vi.fn(),
     createRepository: vi.fn(),
     getZipball: vi.fn(),
     quota: vi.fn(() => ({ remaining: 100, limit: 5000, resetAt: null })),
@@ -74,6 +77,126 @@ describe('GitHub virtual repository backend', () => {
       return typeof value === 'string' ? text(value) : value;
     });
   }
+
+  it('索引大仓库时只拉取入口，首次选择按不可变提交加载，不产生删除或覆盖其他路径', async () => {
+    const id = 'github:octo/repo@main';
+    const files = { 'src/main.ts': 'entry', 'docs/b.md': 'deep', 'logo.png': new Uint8Array([0, 255]) };
+    remoteFiles(files);
+    api.getFileContents.mockImplementation(async (_owner, _repo, path: keyof typeof files) => {
+      const content = files[path];
+      return typeof content === 'string' ? text(content) : content;
+    });
+    const lazy = createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 });
+    const session = new WorkbenchSession(lazy);
+    await session.open(id);
+    expect(api.getBlobContents).not.toHaveBeenCalled();
+    expect(session.paths).toEqual(['src/main.ts', 'docs/b.md', 'logo.png']);
+    expect(Object.keys(session.state.files)).toEqual(['src/main.ts']);
+    session.edit('src/main.ts', 'dirty');
+    await session.ensureFile('docs/b.md');
+    await session.ensureFile('docs/b.md');
+    expect(session.state.files).toEqual({ 'src/main.ts': 'dirty', 'docs/b.md': 'deep' });
+    expect(api.getFileContents).toHaveBeenCalledTimes(2);
+    expect(api.getFileContents).toHaveBeenLastCalledWith('octo', 'repo', 'docs/b.md', 'remote-head');
+    await session.save();
+    expect((await lazy.status(id)).entries.map(e => e.path)).toEqual(['src/main.ts']);
+    await expect(lazy.save(id, { 'logo.png': 'oops' }, session.state.revision!)).rejects.toMatchObject({
+      code: 'path_collision'
+    });
+    await session.ensureFile('logo.png');
+    expect(session.state.files['logo.png']).toEqual(files['logo.png']);
+    expect(session.state.dirty).toBe(false);
+    expect((await lazy.status(id)).entries).toHaveLength(1);
+  });
+
+  it('按需打开符号链接时保留 Git 记录的链接路径，不用目标文件替换', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'src/main.ts': '../index.ts', 'index.ts': 'hello' }, { 'src/main.ts': '120000' });
+    api.getFileContents.mockResolvedValue(text('hello'));
+    const lazy = createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 });
+    expect((await lazy.open(id)).files).toEqual({ 'src/main.ts': '../index.ts' });
+    expect(api.getFileContents).not.toHaveBeenCalled();
+  });
+  it('超大入口文件不阻止打开仓库，点选时报告大小上限，避免下载超限内容', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'README.md': 'big', 'a.ts': 'ok' });
+    api.getTreeFiles.mockResolvedValue([
+      { path: 'README.md', size: 50000000, sha: 'big', mode: '100644' },
+      ...treeWith([{ path: 'a.ts' }])
+    ]);
+    api.getFileContents.mockResolvedValue(text('ok'));
+    const session = new WorkbenchSession(createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 }));
+    await session.open(id);
+    await expect(session.ensureFile('README.md')).rejects.toMatchObject({ code: 'resource_limit' });
+    expect(api.getFileContents).not.toHaveBeenCalled();
+    await session.ensureFile('a.ts');
+    expect(session.state.files).toEqual({ 'a.ts': 'ok' });
+  });
+  it('少量文件合计超过工作台上限时也只读取入口，其余按需读取', async () => {
+    const id = 'github:octo/repo@main';
+    const { fileBytes, totalBytes } = GIT_WORKBENCH_LIMITS;
+    const count = Math.floor(totalBytes / fileBytes);
+    remoteFiles({ 'src/main.ts': 'entry' });
+    api.getTreeFiles.mockResolvedValue([
+      { path: 'src/main.ts', size: 5, sha: 'entry', mode: '100644' },
+      ...Array.from({ length: count }, (_, i) => ({
+        path: i + '.png',
+        size: fileBytes,
+        sha: 'image-' + i,
+        mode: '100644'
+      }))
+    ]);
+    const image = new Uint8Array(fileBytes);
+    api.getBlobContents.mockImplementation(async (_owner, _repo, sha) => (sha === 'entry' ? text('entry') : image));
+    api.getFileContents.mockResolvedValueOnce(text('entry')).mockResolvedValueOnce(image);
+    const lazy = createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 16 });
+    const session = new WorkbenchSession(lazy);
+    await session.open(id);
+    expect(api.getBlobContents).not.toHaveBeenCalled();
+    expect(session.paths).toHaveLength(count + 1);
+    expect(session.state.files).toEqual({ 'src/main.ts': 'entry' });
+    await session.ensureFile('0.png');
+    expect(session.state.files['0.png']).toHaveLength(fileBytes);
+    expect((await lazy.status(id)).entries).toEqual([]);
+  });
+  it('重登到其他账号时拒绝重试写入，保留原账号的暂存集', async () => {
+    let login = 'octo';
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'a.ts': 'base' });
+    const current = createGitHubBackend({ api: api as unknown as GitHubApi, account: async () => login });
+    const snapshot = await current.open(id);
+    await current.save(id, { 'a.ts': 'changed' }, snapshot.revision);
+    await current.stage(id, ['a.ts']);
+    login = 'different';
+    await expect(current.commit(id, 'change')).rejects.toThrow(/账号/);
+    expect(api.createTree).not.toHaveBeenCalled();
+    expect((await current.status(id)).entries[0].index).toBe('M');
+  });
+  it('跨会话恢复已保存修改、删除和新增，保留旧基线，隔离账号，拒绝标签页过期写入', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'a.ts': 'initial', 'deleted.ts': 'remove' });
+    const store = createGitHubChangesStore();
+    const start = (login = 'octo') =>
+      createGitHubBackend({ api: api as unknown as GitHubApi, store, account: async () => login });
+    const first = start();
+    const other = start();
+    const base = await first.open(id);
+    await other.open(id);
+    const changes = { 'a.ts': 'edited', 'new.png': new Uint8Array([0, 1, 255]) };
+    await first.save(id, changes, base.revision);
+    await first.stage(id, ['a.ts']);
+    await expect(other.save(id, {}, base.revision)).rejects.toMatchObject({ code: 'revision_conflict' });
+    first.dispose();
+    api.getBranchSha.mockResolvedValue('moved');
+    const next = start();
+    const restored = await next.open(id);
+    expect(restored.files).toEqual(changes);
+    expect((await next.status(id)).entries.map(e => e.index)).toEqual([' ', ' ', '?']);
+    expect((await next.status(id)).head).toBe('remote-head');
+    expect((await start('another').open(id)).files).toEqual(base.files);
+    await next.save(id, base.files, restored.revision);
+    expect((await start().open(id)).revision).toBe('moved');
+  });
 
   it('opens a repository snapshot with typed contents and branch encoding', async () => {
     await openMain();
@@ -323,6 +446,42 @@ describe('GitHub virtual repository backend', () => {
     expect(snapshot.files).not.toHaveProperty('src/a.ts');
     expect(snapshot.files['src/b.ts']).toBe('remote b');
     expect((await backend.status(id)).entries).toEqual([{ path: 'src/a.ts', index: 'D', worktree: ' ' }]);
+  });
+
+  it('暂存删除后按原内容重建文件，工作区仍能查看和暂存该文件', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'a.ts': 'base' });
+    await backend.open(id);
+    const removed = await backend.remove(id, 'a.ts');
+    await backend.stage(id, ['a.ts']);
+    await backend.save(id, { 'a.ts': 'base' }, removed!.revision);
+    expect((await backend.status(id)).entries).toEqual([{ path: 'a.ts', index: 'D', worktree: 'M' }]);
+    expect(await backend.readDiff(id, 'a.ts', 'working')).toMatchObject({
+      base: { exists: false },
+      modified: { text: 'base' }
+    });
+    await backend.stage(id, ['a.ts']);
+    expect((await backend.status(id)).entries).toEqual([]);
+  });
+
+  it('暂存新增后再删除，重新暂存应撤销新增且不向远端提交已删内容', async () => {
+    const id = 'github:octo/repo@main';
+    await openMain();
+    await backend.save(id, { 'new.ts': 'added' }, 'head-1', []);
+    await backend.stage(id, ['new.ts']);
+    await backend.remove(id, 'new.ts');
+    await backend.stage(id, ['new.ts']);
+    expect((await backend.status(id)).entries).toEqual([]);
+    await expect(backend.commit(id, 'empty')).rejects.toMatchObject({ code: 'nothing_staged' });
+    expect(api.createTree).not.toHaveBeenCalled();
+  });
+
+  it('批量暂存遇到无效路径时保留原暂存集', async () => {
+    const id = 'github:octo/repo@main';
+    await openMain();
+    await backend.save(id, { 'src/a.ts': 'edit' }, 'head-1', []);
+    await expect(backend.stage(id, ['src/a.ts', 'missing.ts'])).rejects.toMatchObject({ code: 'invalid_path' });
+    expect((await backend.status(id)).entries).toEqual([{ path: 'src/a.ts', index: ' ', worktree: 'M' }]);
   });
 
   it('keeps a staged new file visible after deletion and an unrelated pull', async () => {
@@ -722,10 +881,46 @@ describe('GitHub virtual repository backend', () => {
     await expect(backend.importArchive(id, new Uint8Array())).rejects.toMatchObject({ code: 'unsupported_operation' });
   });
 
+  it('跨源归档重定向时只打包固定提交的源码，包括未读取的文件，排除本地改动', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'src/main.ts': 'initial', 'nested/bytes.png': new Uint8Array([0, 255]) });
+    api.getFileContents.mockResolvedValue(text('initial'));
+    api.getZipball.mockRejectedValue(new GitHubApiError('archive_redirect', 'redirect'));
+    const lazy = createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 });
+    const base = await lazy.open(id);
+    await lazy.save(id, { 'src/main.ts': 'edited', 'draft.md': 'private' }, base.revision);
+    const zip = unzipSync(await lazy.exportArchive(id));
+    expect(Object.keys(zip).sort()).toEqual(['nested/bytes.png', 'src/main.ts']);
+    expect(new TextDecoder().decode(zip['src/main.ts'])).toBe('initial');
+    expect([...zip['nested/bytes.png']]).toEqual([0, 255]);
+    expect(lazy.deferredPaths!(id)).toEqual(['nested/bytes.png']);
+  });
+
   it('rejects zipballs over the workbench archive limit', async () => {
     await openMain();
     api.getZipball.mockResolvedValue(new Uint8Array(GIT_WORKBENCH_LIMITS.archiveBytes + 1));
     await expect(backend.exportArchive('github:octo/repo@main')).rejects.toMatchObject({ code: 'resource_limit' });
+  });
+
+  it('在会话中改名、移动与删除不重新打开远端或清空其他文件的暂存快照', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'src/a.ts': 'base', 'docs/b.ts': 'body' });
+    const session = new WorkbenchSession(backend);
+    await session.open(id);
+    session.edit('src/a.ts', 'staged');
+    await session.save();
+    await backend.stage(id, ['src/a.ts']);
+    await session.rename('docs/b.ts', 'docs/c.ts');
+    expect(session.state.files['docs/c.ts']).toBe('body');
+    await session.move('docs', 'lib');
+    expect(session.state.files['lib/c.ts']).toBe('body');
+    await session.remove('lib/c.ts');
+    expect(session.state.files).toEqual({ 'src/a.ts': 'staged' });
+    expect(api.getBranchSha).toHaveBeenCalledTimes(1);
+    expect((await backend.status(id)).entries).toEqual([
+      { path: 'docs/b.ts', index: ' ', worktree: 'D' },
+      { path: 'src/a.ts', index: 'M', worktree: ' ' }
+    ]);
   });
 
   it('renames a working file as delete plus add', async () => {

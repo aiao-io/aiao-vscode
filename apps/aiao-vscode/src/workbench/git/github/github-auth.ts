@@ -202,7 +202,9 @@ export function createGitHubAuth(options: GitHubAuthOptions): GitHubAuth {
       api.clearCache();
       session = null;
       restoring = null;
-      return restoreSession();
+      const current = await restoreSession();
+      for (const listener of listeners) listener(current);
+      return current;
     },
 
     async invalidate(expectedToken?: string | null): Promise<boolean> {
