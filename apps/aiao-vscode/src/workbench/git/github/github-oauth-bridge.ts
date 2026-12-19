@@ -81,7 +81,11 @@ export async function completeOAuthCallback(auth: GitHubAuth, code: string, stat
     if (state !== pending.state) {
       throw new GitWorkbenchError('auth_invalid', 'OAuth state 不匹配，请重新发起登录');
     }
-    const session = await auth.completeOAuth(code, pending.verifier);
+    const session = await auth.completeOAuth(code, pending.verifier).catch(cause => {
+      // 只在已匹配的请求失败时通知等待中的窗口，避免暴露服务端错误详情。
+      localStorage.setItem(FAILED_KEY, Date.now() + ':oauth_failed');
+      throw cause;
+    });
     notifyOAuthDone();
     return session;
   } finally {

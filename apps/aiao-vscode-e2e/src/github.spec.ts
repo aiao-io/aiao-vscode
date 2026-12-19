@@ -132,6 +132,73 @@ async function storedSession(page: Page) {
 
 test.describe('GitHub 工作台', () => {
   test.use({ serviceWorkers: 'block' });
+  test('OAuth 弹窗取消后可重试，回调同步主窗口账号，登出撤销会话', async ({ page, context, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    let attempts = 0;
+    let exchanges = 0;
+    let revoked = false;
+    // 只模拟外部授权页与 Pages Functions，回调页和跨窗口会话均使用生产代码。
+    await context.route('https://github.com/login/oauth/authorize**', async route => {
+      const auth = new URL(route.request().url());
+      const state = auth.searchParams.get('state')!;
+      const destination = new URL(state);
+      expect(destination.origin).toBe(origin);
+      expect(destination.pathname).toBe('/github-callback');
+      expect(auth.searchParams.get('redirect_uri')).toBe(origin + '/redirect');
+      expect(auth.searchParams.get('code_challenge_method')).toBe('S256');
+      expect(auth.searchParams.get('scope')).toBe('repo workflow user:email read:user');
+      destination.searchParams.set('state', state);
+      if (++attempts === 1) destination.searchParams.set('error', 'access_denied');
+      else destination.searchParams.set('code', 'test-code');
+      await route.fulfill({ status: 302, headers: { location: destination.href } });
+    });
+    await context.route(origin + '/api/github-token', async route => {
+      const request = route.request();
+      if (request.method() === 'GET') return route.fulfill({ json: { clientId: 'fixture-only' } });
+      expect(request.postDataJSON()).toEqual({
+        code: 'test-code',
+        code_verifier: expect.stringMatching(/^[a-f0-9]{64}$/),
+        redirect_uri: origin + '/redirect'
+      });
+      exchanges++;
+      if (exchanges === 1) return route.fulfill({ status: 502, body: 'exchange failed' });
+      return route.fulfill({ json: { access_token: fixtureToken } });
+    });
+    await context.route(origin + '/api/github-token/delete', async route => {
+      revoked = route.request().method() === 'POST' && route.request().postDataJSON().token === fixtureToken;
+      await route.fulfill({ status: 204 });
+    });
+    await context.route('https://api.github.com/user', async route => {
+      const headers = {
+        'access-control-allow-origin': origin,
+        'access-control-allow-methods': 'GET,OPTIONS',
+        'access-control-allow-headers': 'authorization,x-github-api-version,content-type'
+      };
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      expect(route.request().headers()['authorization']).toBe('Bearer ' + fixtureToken);
+      return route.fulfill({ json: { login: 'octo', avatar_url: null }, headers });
+    });
+    await page.goto('/');
+    await page.locator('[data-welcome-action="github-login"]').click();
+    const dialog = page.locator('dialog.wb-github-login');
+    const oauth = dialog.getByRole('button', { name: '使用 GitHub 账号登录' });
+    await oauth.click();
+    await expect(dialog.getByRole('alert')).toContainText('已取消 GitHub 授权', { timeout: 15000 });
+    await expect(dialog.locator('input[type=password]')).toBeVisible();
+    expect(exchanges).toBe(0);
+    await oauth.click();
+    await expect(dialog.getByRole('alert')).toContainText('GitHub 授权失败', { timeout: 15000 });
+    await expect(dialog.locator('input[type=password]')).toBeVisible();
+    await oauth.click();
+    await expect(dialog.locator('.wb-github-account-name')).toHaveText('octo', { timeout: 15000 });
+    expect(exchanges).toBe(2);
+    const account = page.locator('[data-action=github-account]');
+    await expect(account).toHaveAttribute('title', '已登录 octo');
+    await dialog.getByRole('button', { name: '登出', exact: true }).click();
+    await expect(account).toHaveAttribute('title', '登录 GitHub');
+    expect(revoked).toBe(true);
+    expect(await storedSession(page)).toBeNull();
+  });
   test('登录、按需打开、编辑、保存重载、暂存推送、从其他分支新建和登出', async ({ page }) => {
     const api = await github(page);
     await page.locator('[data-welcome-action=open-github]').click();
