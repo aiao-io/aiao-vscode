@@ -7,7 +7,7 @@ import type {
   WorkbenchStatus
 } from '../../session.js';
 import { decodeFileBytes, encodeFileBytes } from '../file-encoding.js';
-import { assertGitFileLimits } from '../git-archive.js';
+import { assertGitFileLimits, encodeGitArchive } from '../git-archive.js';
 import { assertGitPath, assertNoPathCollisions } from '../git-paths.js';
 import { GIT_WORKBENCH_LIMITS, GitWorkbenchError } from '../git-protocol.js';
 import type { GitHubApi, GitHubTreeItem } from './github-api.js';
@@ -663,12 +663,28 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
     async exportArchive(projectId: string): Promise<Uint8Array> {
       const project = state(projectId);
       try {
-        const archive = await api.getZipball(
-          project.owner,
-          project.repo,
-          project.headSha,
-          GIT_WORKBENCH_LIMITS.archiveBytes
-        );
+        const { owner, repo, headSha } = project;
+        const mutation = project.mutation;
+        let archive: Uint8Array;
+        try {
+          archive = await api.getZipball(owner, repo, headSha, GIT_WORKBENCH_LIMITS.archiveBytes);
+        } catch (error) {
+          // GitHub 常返回跨源重定向。保持连接白名单，使用同一提交的 blob，不让暂存区和工作区进入 ZIP。
+          if (!(error instanceof GitHubApiError && error.code === 'archive_redirect')) throw error;
+          assertUnchanged(projectId, project, mutation);
+          const paths = [...project.saved.keys(), ...project.deferred.keys()];
+          if (paths.length > GIT_WORKBENCH_LIMITS.files)
+            throw new GitWorkbenchError('resource_limit', '仓库文件数超过本地归档上限，请从 GitHub 下载');
+          paths.forEach(path => assertGitPath(path));
+          assertNoPathCollisions(paths);
+          const remaining = await fetchContents(owner, repo, [...project.deferred.values()]);
+          assertUnchanged(projectId, project, mutation);
+          const files = paths.map(path => ({
+            path,
+            bytes: new Uint8Array(remaining.get(path) ?? encodeFileBytes(project.saved.get(path)!))
+          }));
+          archive = encodeGitArchive({ files, directories: [] });
+        }
         if (archive.byteLength > GIT_WORKBENCH_LIMITS.archiveBytes) {
           throw new GitWorkbenchError('resource_limit', '归档超过工作台大小上限');
         }

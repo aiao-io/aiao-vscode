@@ -2560,7 +2560,7 @@ export function mountWorkbench(
     link.download = archive.name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(blob), 1000);
-    log('output', '已导出源码、暂存区与 Git 历史');
+    log('output', project?.remote ? '已导出 GitHub 分支的已提交源码' : '已导出源码、暂存区与 Git 历史');
   }
   async function importArchive(name: string, bytes: Uint8Array): Promise<void> {
     requireIndependentProject();

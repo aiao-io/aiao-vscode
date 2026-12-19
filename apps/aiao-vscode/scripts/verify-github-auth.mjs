@@ -1,5 +1,6 @@
+import { unzipSync } from 'fflate';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
@@ -150,6 +151,19 @@ await step('项目以 GitHub 标识打开', async () => {
   const history = await page.locator('[data-action=workspace]').getAttribute('data-project-id');
   assert.ok(history?.startsWith('github:'), '打开的项目不是 GitHub 项目标识');
 });
+
+if (publicOnly)
+  await step('下载分支源码并核验 ZIP 不含本地 Git 元数据', async () => {
+    await page.getByRole('button', { name: '应用程序菜单', exact: true }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: '导出项目', exact: true }).click()
+    ]);
+    const files = unzipSync(new Uint8Array(await readFile(await download.path())));
+    assert.ok(Object.keys(files).length > 0);
+    assert.ok(!Object.keys(files).some(path => path.split('/').includes('.git')));
+    if (repoArg === 'octocat/Hello-World') assert.ok(Object.keys(files).some(path => path.endsWith('README')));
+  });
 
 await step('OAuth 配置状态检查', async () => {
   const state = await page.evaluate(async () => {

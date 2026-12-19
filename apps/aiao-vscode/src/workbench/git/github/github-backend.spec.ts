@@ -1,3 +1,4 @@
+import { unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkbenchSession, type WorkbenchFiles } from '../../session.js';
 import { GIT_WORKBENCH_LIMITS, GitWorkbenchError } from '../git-protocol.js';
@@ -779,6 +780,21 @@ describe('GitHub virtual repository backend', () => {
 
     await expect(backend.create('github:octo/new@main', {})).rejects.toBeInstanceOf(GitWorkbenchError);
     await expect(backend.importArchive(id, new Uint8Array())).rejects.toMatchObject({ code: 'unsupported_operation' });
+  });
+
+  it('跨源归档重定向时只打包固定提交的源码，包括未读取的文件，排除本地改动', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'src/main.ts': 'initial', 'nested/bytes.png': new Uint8Array([0, 255]) });
+    api.getFileContents.mockResolvedValue(text('initial'));
+    api.getZipball.mockRejectedValue(new GitHubApiError('archive_redirect', 'redirect'));
+    const lazy = createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 });
+    const base = await lazy.open(id);
+    await lazy.save(id, { 'src/main.ts': 'edited', 'draft.md': 'private' }, base.revision);
+    const zip = unzipSync(await lazy.exportArchive(id));
+    expect(Object.keys(zip).sort()).toEqual(['nested/bytes.png', 'src/main.ts']);
+    expect(new TextDecoder().decode(zip['src/main.ts'])).toBe('initial');
+    expect([...zip['nested/bytes.png']]).toEqual([0, 255]);
+    expect(lazy.deferredPaths!(id)).toEqual(['nested/bytes.png']);
   });
 
   it('rejects zipballs over the workbench archive limit', async () => {

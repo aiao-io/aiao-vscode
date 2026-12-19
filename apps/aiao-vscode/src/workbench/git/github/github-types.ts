@@ -54,6 +54,7 @@ export interface GitHubCommitSummary {
 }
 
 export type GitHubApiErrorCode =
+  | 'archive_redirect'
   | 'auth_required'
   | 'not_found'
   | 'forbidden'

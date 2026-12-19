@@ -227,6 +227,8 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
     } catch (cause) {
       throw new GitHubApiError('network_failed', '无法连接 GitHub API', undefined, { cause });
     }
+    if (init.redirect === 'manual' && response.type === 'opaqueredirect')
+      throw new GitHubApiError('archive_redirect', '归档地址在 GitHub API 之外');
     trackQuota(response);
     if (!response.ok && !(cacheable && response.status === 304)) {
       if (response.status === 401 && options.onUnauthorized) {
@@ -288,8 +290,13 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
     singlePage = false
   ): Promise<T[]> {
     const result: T[] = [];
+    const seen = new Set<string>();
     let next: string | null = `${apiBase}${path}?${query(params)}`;
     while (next) {
+      if (!URL.canParse(next) || new URL(next).origin !== new URL(apiBase).origin || seen.has(next)) {
+        throw new GitHubApiError('invalid_response', 'GitHub API 分页地址无效');
+      }
+      seen.add(next);
       const { response } = await requestRaw(next);
       if (response.status === 204) break;
       const value = await readJson(response);
@@ -541,7 +548,10 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
       maxBytes = Number.POSITIVE_INFINITY
     ): Promise<Uint8Array> {
       const url = `${apiBase}${repoPath(owner, repo)}/zipball/${encodeURIComponent(ref)}`;
-      const { response } = await requestRaw(url, { headers: { Accept: 'application/vnd.github+raw' } });
+      const { response } = await requestRaw(url, {
+        redirect: 'manual',
+        headers: { Accept: 'application/vnd.github+raw' }
+      });
       return readResponseBytes(response, maxBytes);
     },
 

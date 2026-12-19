@@ -46,6 +46,18 @@ describe('GitHub API client', () => {
     });
   });
 
+  it('只跟随 GitHub API 同源分页，不重复请求相同的分页地址', async () => {
+    for (const link of [
+      'https://example.com/user/repos?page=2',
+      'https://api.github.com/user/repos?sort=updated&per_page=100&page=1'
+    ]) {
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValueOnce(jsonResponse([], { headers: { Link: '<' + link + '>; rel="next"' } }));
+      await expect(api.listMyRepositories()).rejects.toMatchObject({ code: 'invalid_response' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('parses the authenticated user', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ login: 'octo', avatar_url: 'https://a.example/a.png' }));
     await expect(api.getAuthenticatedUser()).resolves.toEqual({ login: 'octo', avatarUrl: 'https://a.example/a.png' });
@@ -399,6 +411,12 @@ describe('GitHub API client', () => {
     expect(url).toBe('https://api.github.com/user/repos');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'new-repo', private: true });
+  });
+
+  it('归档的跨域重定向由工作台处理，浏览器不自动跟随', async () => {
+    fetchMock.mockResolvedValueOnce({ type: 'opaqueredirect', status: 0, headers: new Headers() });
+    await expect(api.getZipball('octo', 'one', 'head')).rejects.toMatchObject({ code: 'archive_redirect' });
+    expect(calledUrl().init.redirect).toBe('manual');
   });
 
   it('fetches zipballs with the raw accept header', async () => {

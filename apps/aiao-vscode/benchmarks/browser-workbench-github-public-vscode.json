@@ -3,31 +3,35 @@
   "checks": [
     {
       "name": "打开应用并等待 GitHub 服务就绪",
-      "milliseconds": 377
+      "milliseconds": 262
     },
     {
       "name": "登出遗留会话，从干净状态开始",
-      "milliseconds": 20
+      "milliseconds": 35
     },
     {
       "name": "欢迎视图打开 GitHub 仓库：粘贴 URL 直查并选分支",
-      "milliseconds": 2639
+      "milliseconds": 2617
     },
     {
       "name": "虚拟仓库打开：文件树与 SCM 分支与远端一致",
-      "milliseconds": 3724
+      "milliseconds": 4168
     },
     {
       "name": "项目以 GitHub 标识打开",
-      "milliseconds": 2
+      "milliseconds": 4
+    },
+    {
+      "name": "下载分支源码并核验 ZIP 不含本地 Git 元数据",
+      "milliseconds": 741
     },
     {
       "name": "OAuth 配置状态检查",
-      "milliseconds": 8
+      "milliseconds": 3
     }
   ],
   "format": "aiao.browser-workbench.github-auth",
-  "generatedAt": "2026-12-19T19:06:02.390Z",
+  "generatedAt": "2026-12-19T20:03:04.178Z",
   "host": "vscode",
   "login": null,
   "oauth": {

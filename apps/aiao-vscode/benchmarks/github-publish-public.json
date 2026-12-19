@@ -1,7 +1,7 @@
 {
   "api": "stub",
   "browser": "160.0.8195.19",
-  "elapsedMs": 1694,
+  "elapsedMs": 2459,
   "isPrivate": false,
   "playwright": "1.66.0",
   "requests": ["/user/repos", "/git/trees", "/git/commits", "/git/refs/heads/trunk"]

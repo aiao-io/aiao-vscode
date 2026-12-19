@@ -13,6 +13,7 @@ async function github(page: Page) {
   const reads: string[] = [];
   const unexpected: string[] = [];
   let head = revision;
+  let expired = false;
   let isPrivate = true;
   let name = 'sample';
   let leaked = false;
@@ -43,6 +44,14 @@ async function github(page: Page) {
       });
     if (req.method() !== 'GET') {
       const body = req.postDataJSON() as Record<string, unknown>;
+      if (path === '/git/trees' && name === 'sample' && !expired) {
+        expired = true;
+        return route.fulfill({
+          status: 401,
+          json: { message: 'Expired' },
+          headers: { 'access-control-allow-origin': '*' }
+        });
+      }
       writes.push({ path, body });
       if (req.headers()['authorization'] !== 'Bearer ' + fixtureToken) unexpected.push('未认证写入 ' + path);
       if (path === '/user/repos') {
@@ -85,11 +94,15 @@ async function github(page: Page) {
   await page.goto('/');
   await page.locator('[data-welcome-action="github-login"]').click();
   const dialog = page.locator('dialog.wb-github-login');
-  await dialog.locator('input[type=password]').fill(fixtureToken);
-  await dialog.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(dialog.locator('.wb-github-account-name')).toHaveText('octo');
-  await dialog.getByRole('button', { name: '关闭' }).click();
+  await authenticate(dialog);
+  async function authenticate(dialog: ReturnType<Page['locator']>) {
+    await dialog.locator('input[type=password]').fill(fixtureToken);
+    await dialog.getByRole('button', { name: '登录', exact: true }).click();
+    await expect(dialog.locator('.wb-github-account-name')).toHaveText('octo');
+    await dialog.getByRole('button', { name: '关闭' }).click();
+  }
   return {
+    reauthenticate: () => authenticate(dialog),
     writes,
     reads,
     verify: () => {
@@ -97,6 +110,24 @@ async function github(page: Page) {
       expect(leaked).toBe(false);
     }
   };
+}
+
+async function storedSession(page: Page) {
+  return page.evaluate(async () => {
+    return new Promise<unknown>((resolve, reject) => {
+      const req = indexedDB.open('aiao-vscode-github-auth');
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        const read = db.transaction('sessions').objectStore('sessions').get('session');
+        read.onerror = () => reject(read.error);
+        read.onsuccess = () => {
+          db.close();
+          resolve(read.result ?? null);
+        };
+      };
+    });
+  });
 }
 
 test.describe('GitHub 工作台', () => {
@@ -142,6 +173,7 @@ test.describe('GitHub 工作台', () => {
     await scm.getByRole('button', { name: '暂存所有更改' }).click();
     await scm.getByRole('textbox', { name: '提交说明' }).fill('change note');
     await scm.getByRole('button', { name: '提交并推送', exact: true }).click();
+    await api.reauthenticate();
     await expect(scm.locator('.wb-scm-empty')).toBeVisible();
     expect(api.writes).toEqual([
       {
@@ -162,6 +194,7 @@ test.describe('GitHub 工作台', () => {
     await account.click();
     await page.getByRole('menuitem', { name: /登出 GitHub/ }).click();
     await expect(account).toHaveAttribute('title', '登录 GitHub');
+    expect(await storedSession(page)).toBeNull();
     api.verify();
   });
 
@@ -176,6 +209,26 @@ test.describe('GitHub 工作台', () => {
       await create.getByRole('button', { name: '创建项目' }).click();
       const workspace = page.locator('[data-slot=workspace-label]');
       await expect(workspace).toHaveText('notes');
+      const session = await storedSession(page);
+      expect(session).toEqual(expect.any(String));
+      expect(session).not.toContain(fixtureToken);
+      const preview = page.frameLocator('iframe[title="项目隔离预览"]');
+      const heading = preview.getByRole('heading', { name: '本地 TypeScript 模板' });
+      await expect(heading).toBeVisible({ timeout: 20000 });
+      expect(
+        await heading.evaluate(() => {
+          try {
+            void window.parent.localStorage;
+            return false;
+          } catch (error) {
+            return error instanceof DOMException && error.name === 'SecurityError';
+          }
+        })
+      ).toBe(true);
+      await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute(
+        'content',
+        "connect-src 'self' https://api.github.com"
+      );
       await page.locator('[data-action=workspace]').click();
       await page.getByRole('menuitem', { name: /发布到 GitHub/ }).click();
       const dialog = page.locator('dialog.wb-github-action');
