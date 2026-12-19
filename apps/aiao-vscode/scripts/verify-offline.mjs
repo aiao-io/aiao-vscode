@@ -89,7 +89,10 @@ async function waitForCache(urls) {
 async function formatAndUndo() {
   const editor = page.locator('[data-editor-path="src/main.ts"]').getByRole('textbox', { name: '项目源码' });
   const text = async () => (await editor.locator('.cm-line').allTextContents()).join('\n');
+  // 预览已可交互时，运行操作可能还在刷新 Git 状态，工作台此时会忽略格式化快捷键。
+  await expect(page.locator('[data-action="rerun-preview"]')).toBeEnabled();
   await editor.focus();
+  await expect(editor).toBeFocused();
   const before = await text();
   await page.keyboard.press('Shift+Alt+F');
   await expect.poll(text, { timeout: 15000 }).toContain("from './label'");
