@@ -280,7 +280,9 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
     const deferred = new Map<string, GitHubTreeEntry>();
     if (
       options.eagerLimit !== undefined &&
-      (entries.length > options.eagerLimit || entries.some(item => (item.size ?? 0) > maxFileBytes))
+      (entries.length > options.eagerLimit ||
+        entries.some(item => (item.size ?? 0) > maxFileBytes) ||
+        entries.reduce((total, item) => total + (item.size ?? 0), 0) > GIT_WORKBENCH_LIMITS.totalBytes)
     ) {
       const entry =
         entries.find(e => /^(src\/)?(main|App)\./.test(e.path)) ?? entries.find(e => /^readme\.md$/i.test(e.path));
@@ -531,7 +533,8 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
               : staged !== null && equalBytes(bufferValue, staged) ? ' '
               : 'M';
           } else {
-            const base = staged !== undefined && staged !== null ? staged : savedValue;
+            // 暂存删除后重新创建的文件，即使与 HEAD 相同，也和暂存区不同。
+            const base = staged === undefined ? savedValue : (staged ?? undefined);
             worktree = equalBytes(bufferValue, base) ? ' ' : 'M';
           }
           return { path, index, worktree };
@@ -547,15 +550,16 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
 
     async stage(projectId: string, paths: readonly string[]): Promise<void> {
       const project = state(projectId);
+      for (const path of paths) {
+        if (!project.buffer.has(path) && !project.saved.has(path) && !project.staged.has(path))
+          throw new GitWorkbenchError('invalid_path', `文件不存在：${path}`);
+      }
       project.mutation++;
       for (const path of paths) {
-        if (project.buffer.has(path)) {
-          project.staged.set(path, project.buffer.get(path)!);
-        } else if (project.saved.has(path)) {
-          project.staged.set(path, null);
-        } else {
-          throw new GitWorkbenchError('invalid_path', `文件不存在：${path}`);
-        }
+        const value = project.buffer.get(path);
+        // 先暂存新增再删除的路径只需移出暂存集，远端没有要删除的文件。
+        if (value === undefined && !project.saved.has(path)) project.staged.delete(path);
+        else project.staged.set(path, value ?? null);
       }
     },
 

@@ -101,7 +101,7 @@ tags: [aiao-vscode, github, remote-repository, oauth, git, scm]
 
 ## 技术笔记
 
-- 超过 16 个文件或存在超限文件时，仅预取可用入口与恢复已保存改动所需文件。其他路径按提交 SHA 读取，符号链接直接取 Git blob。工作区以账号和分支区分，保存只写入相对原提交的增量，重开时不丢远端已变化的旧基线。
+- 超过 16 个文件、单文件超过 2 MiB 或文件合计超过 20 MiB 时，仅预取可用入口与恢复已保存改动所需文件。其他路径按提交 SHA 读取，符号链接直接取 Git blob。工作区以账号和分支区分，保存只写入相对原提交的增量，重开时不丢远端已变化的旧基线。
 - 发布前列出文件和目标账号，默认私有。GitHub 空库不能直接建 ref，先以 `auto_init` 初始化，再用项目完整树创建首个项目提交，保留初始化父提交。检查账号、可见性和初始化分支状态，非强制更新。若上传中断，明确告知用户检查已创建的仓库。
 - 不引入真 git push：实测 github.com git smart-HTTP 端点无 CORS 头、api.github.com 返回 `access-control-allow-origin: *`，
   全部读写走 REST。提交三步（共享库 [githubRepository.ts](https://github.com/microsoft/vscode-pull-request-github/blob/main/src/github/githubRepository.ts) 的 `commit` 同构）：
