@@ -328,6 +328,14 @@
         "command": "node scripts/verify-terminal.mjs"
       }
     },
+    "verify-runtime-smoke": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "apps/aiao-vscode",
+        "command": "node scripts/verify-runtime-smoke.mjs"
+      }
+    },
     "verify-runtimes": {
       "executor": "nx:run-commands",
       "cache": false,

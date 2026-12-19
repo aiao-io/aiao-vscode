@@ -10,6 +10,7 @@ import { cpus, loadavg, platform } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { assertRuntimeHost, isHostedRuntime, runtimeHostFor, startRuntimeHost } from './runtime-host-server.mjs';
+import { schedule, summarize } from './runtime-matrix.mjs';
 import { failedCells, verifyOptions } from './verify-options.mjs';
 
 const argument = name => process.argv.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -26,6 +27,12 @@ const fixtures = {
   vue: { path: 'src/App.vue', heading: '本地 Vue 模板', port: 5173 },
   angular: { path: 'src/app.html', heading: 'Angular workspace', port: 4200 }
 };
+
+const measurements = schedule(runtimes, templates, repeat);
+for (const template of templates) if (!Object.hasOwn(fixtures, template)) throw new Error('未知模板 ' + template);
+for (const runtime of runtimes)
+  if (!['esbuild-wasm', 'webcontainer'].includes(runtime) && !isHostedRuntime(runtime))
+    throw new Error('未配置完整运行时 ' + runtime);
 
 async function serveProduction() {
   const directory = resolve(import.meta.dirname, '../dist/browser');
@@ -331,14 +338,9 @@ async function measureCell(runtime, template, round) {
   return cell;
 }
 
-const median = values => {
-  const sorted = values.filter(value => typeof value === 'number').toSorted((a, b) => a - b);
-  return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null;
-};
-
 const report = {
   format: 'aiao.workbench.runtimes',
-  version: 1,
+  version: 2,
   url: baseURL,
   browser: browser.version(),
   environment: { platform: platform(), cpus: cpus().length, model: cpus()[0]?.model },
@@ -350,35 +352,15 @@ const report = {
   summary: []
 };
 try {
+  for (const { runtime, template, round } of measurements) {
+    const cell = await measureCell(runtime, template, round);
+    report.cells.push(cell);
+    console.log(JSON.stringify({ runtime, template, round, steps: cell.steps, errors: cell.errors }));
+  }
   for (const runtime of runtimes)
     for (const template of templates) {
-      for (let round = 1; round <= repeat; round++) {
-        const cell = await measureCell(runtime, template, round);
-        report.cells.push(cell);
-        console.log(JSON.stringify({ runtime, template, round, steps: cell.steps, errors: cell.errors }));
-      }
       const cells = report.cells.filter(cell => cell.runtime === runtime && cell.template === template);
-      const metrics = [
-        'localPreviewMs',
-        'runToPageMs',
-        'installStartMs',
-        'serverStartMs',
-        'editToUpdateMs',
-        'stopMs',
-        'rerunToPageMs',
-        'pageMemoryBytes',
-        'browserRssBytes'
-      ];
-      report.summary.push({
-        runtime,
-        template,
-        passed: cells.filter(cell => cell.errors.length === 0).length,
-        total: cells.length,
-        ...Object.fromEntries(metrics.map(metric => [metric, median(cells.map(cell => cell.steps[metric]))])),
-        appLoadBytes: median(cells.map(cell => cell.appLoadBytes)),
-        runDownloadedBytes: median(cells.map(cell => cell.runDownloadedBytes)),
-        loadavg: median(cells.map(cell => cell.loadavg))
-      });
+      report.summary.push({ runtime, template, ...summarize(cells) });
     }
 } finally {
   report.finishedAt = new Date().toISOString();

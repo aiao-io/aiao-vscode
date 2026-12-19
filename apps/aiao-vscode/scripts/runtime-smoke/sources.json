@@ -1,0 +1,54 @@
+{
+  "almostnode": [
+    "https://registry.npmjs.org/almostnode/-/almostnode-0.2.14.tgz",
+    "Sp+S0JYToYP2g5A6MoIZQpzDIuRrNiU13FLJ9kRbB7c6DqS/7sG3rDG8qqhsijbQDSZKp02Y2pH9tlnM+s8NIw=="
+  ],
+  "bash-almostnode": [
+    "https://registry.npmjs.org/just-bash/-/just-bash-2.7.0.tgz",
+    "DM9rHO5L62ALIHuWVhmhwUVqAXHVmtO4UPlFFcgVYEQTtv1Qhis43/t1aBY0Mj59vibIfNKumqy5tGraXRHsbA=="
+  ],
+  "bash-burrow": [
+    "https://registry.npmjs.org/just-bash/-/just-bash-3.1.0.tgz",
+    "/t28X8EH3+j/zvELGkNhlFV2g6hc3oHBzy6zPBnNq2nqUN0DGS9PsD889JfQ7F6ll08gqFoutiS+VJHK30wZpg=="
+  ],
+  "burrow": [
+    "https://codeload.github.com/Dhravya/burrow/tar.gz/5db19587ed318df1f12010b3a49c6daee79732c7",
+    "FybWzSYtsj552FG/b5IG58OLeoGL7C8yXY/f1aiNxNPsE6CYIT8keeTAXH3oxOlNV6axAa3rfaKHFxjyC/OCug=="
+  ],
+  "node_modules/@mixmark-io/domino": [
+    "https://registry.npmjs.org/@mixmark-io/domino/-/domino-2.3.0.tgz",
+    "O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w=="
+  ],
+  "node_modules/balanced-match": [
+    "https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz",
+    "BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="
+  ],
+  "node_modules/brace-expansion": [
+    "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.6.tgz",
+    "5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw=="
+  ],
+  "node_modules/diff": [
+    "https://registry.npmjs.org/diff/-/diff-8.0.4.tgz",
+    "DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw=="
+  ],
+  "node_modules/minimatch": [
+    "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz",
+    "vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A=="
+  ],
+  "node_modules/sprintf-js": [
+    "https://registry.npmjs.org/sprintf-js/-/sprintf-js-1.1.3.tgz",
+    "Oo+0REFV59/rz3gfJNKQiBlwfHaSESl1pcGyABQsnnIfWOFt6JNj5gCog2U6MLZ//IGYD+nA8nI+mTShREReaA=="
+  ],
+  "node_modules/turndown": [
+    "https://registry.npmjs.org/turndown/-/turndown-7.2.5.tgz",
+    "EKZvCCFHh8sWttpAMs10U6niZFJ2cpz8LkCPlylxoG4JcHF50J7EHnnBW3AY1qXtUMu7kDjCp7dnggB1sIbqEQ=="
+  ],
+  "pako": [
+    "https://registry.npmjs.org/pako/-/pako-2.1.0.tgz",
+    "w+eufiZ1WuJYgPXbV/PO3NCMEc3xqylkKHzp8bxp1uW4qaSNQUkwmLLEc3kKsfz8lpV1F8Ht3U1Cm+9Srog2ug=="
+  ],
+  "resolve.exports": [
+    "https://registry.npmjs.org/resolve.exports/-/resolve.exports-2.0.3.tgz",
+    "OcXjMsGdhL4XnbShKpAcSqPMzQoYkYyhbEaeSko47MjRP9NfEQMhZkXL1DoFlt9LWQn4YttrdnV6X2OiyzBi+A=="
+  ]
+}
