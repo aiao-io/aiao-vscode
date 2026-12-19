@@ -839,6 +839,27 @@ describe('GitHub virtual repository backend', () => {
     await expect(backend.exportArchive('github:octo/repo@main')).rejects.toMatchObject({ code: 'resource_limit' });
   });
 
+  it('在会话中改名、移动与删除不重新打开远端或清空其他文件的暂存快照', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'src/a.ts': 'base', 'docs/b.ts': 'body' });
+    const session = new WorkbenchSession(backend);
+    await session.open(id);
+    session.edit('src/a.ts', 'staged');
+    await session.save();
+    await backend.stage(id, ['src/a.ts']);
+    await session.rename('docs/b.ts', 'docs/c.ts');
+    expect(session.state.files['docs/c.ts']).toBe('body');
+    await session.move('docs', 'lib');
+    expect(session.state.files['lib/c.ts']).toBe('body');
+    await session.remove('lib/c.ts');
+    expect(session.state.files).toEqual({ 'src/a.ts': 'staged' });
+    expect(api.getBranchSha).toHaveBeenCalledTimes(1);
+    expect((await backend.status(id)).entries).toEqual([
+      { path: 'docs/b.ts', index: ' ', worktree: 'D' },
+      { path: 'src/a.ts', index: 'M', worktree: ' ' }
+    ]);
+  });
+
   it('renames a working file as delete plus add', async () => {
     await openMain();
     const id = 'github:octo/repo@main';

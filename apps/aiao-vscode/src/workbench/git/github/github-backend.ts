@@ -443,7 +443,7 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
       return snapshot(projectId, project);
     },
 
-    async remove(projectId: string, path: string): Promise<void> {
+    async remove(projectId: string, path: string): Promise<WorkbenchSnapshot> {
       const project = state(projectId);
       if (!project.buffer.has(path) && !project.saved.has(path)) {
         throw new GitWorkbenchError('invalid_path', `文件不存在：${path}`);
@@ -451,9 +451,10 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
       const next = new Map(project.buffer);
       next.delete(path);
       await replaceBuffer(project, next);
+      return snapshot(projectId, project);
     },
 
-    async rename(projectId: string, from: string, to: string): Promise<void> {
+    async rename(projectId: string, from: string, to: string): Promise<WorkbenchSnapshot> {
       assertGitPath(from);
       assertGitPath(to);
       const project = state(projectId);
@@ -466,9 +467,10 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
       next.delete(from);
       assertNoPathCollisions([...next.keys()]);
       await replaceBuffer(project, next);
+      return snapshot(projectId, project);
     },
 
-    async move(projectId: string, from: string, to: string): Promise<void> {
+    async move(projectId: string, from: string, to: string): Promise<WorkbenchSnapshot> {
       assertGitPath(from);
       assertGitPath(to);
       const project = state(projectId);
@@ -496,6 +498,7 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
         next.set(`${to}${path.slice(from.length)}`, project.buffer.get(path)!);
       }
       await replaceBuffer(project, next);
+      return snapshot(projectId, project);
     },
 
     async status(projectId: string): Promise<WorkbenchStatus> {

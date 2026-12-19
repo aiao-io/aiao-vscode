@@ -11,8 +11,9 @@ export interface GitHubRemoteTarget {
 }
 
 export interface GitHubRepositoryRequestOptions {
-  /** 认证失败时等待登录完成，再恢复原请求。 */
+  /** 仓库地址没有指定分支时调用。 */
   readonly chooseBranch?: (repo: GitHubRepo) => Promise<string | null>;
+  /** 认证失败时等待登录完成，再恢复原请求。 */
   readonly onLogin?: () => void | Promise<void>;
   readonly recentRepositories?: readonly GitHubRemoteTarget[];
 }

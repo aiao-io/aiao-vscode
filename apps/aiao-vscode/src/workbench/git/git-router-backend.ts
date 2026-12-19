@@ -33,10 +33,9 @@ export function createRouterBackend(options: RouterBackendOptions): WorkbenchBac
       removedPaths === undefined ?
         backend(projectId).save(projectId, files, expectedRevision)
       : backend(projectId).save(projectId, files, expectedRevision, removedPaths),
-    remove: (projectId: string, path: string): Promise<void> => backend(projectId).remove(projectId, path),
-    rename: (projectId: string, from: string, to: string): Promise<void> =>
-      backend(projectId).rename(projectId, from, to),
-    move: (projectId: string, from: string, to: string): Promise<void> => backend(projectId).move(projectId, from, to),
+    remove: (projectId: string, path: string) => backend(projectId).remove(projectId, path),
+    rename: (projectId: string, from: string, to: string) => backend(projectId).rename(projectId, from, to),
+    move: (projectId: string, from: string, to: string) => backend(projectId).move(projectId, from, to),
     status: (projectId: string) => backend(projectId).status(projectId),
     ...(readHead && {
       readHead: async (projectId: string, paths: readonly string[]) =>

@@ -71,10 +71,11 @@ export interface WorkbenchBackend {
     expectedRevision: string,
     removedPaths?: readonly string[]
   ): Promise<WorkbenchSnapshot>;
-  remove(projectId: string, path: string): Promise<void>;
-  rename(projectId: string, from: string, to: string): Promise<void>;
+  /** 内存工作区可直接返回变更后的快照。只有不返回快照的持久化后端才需要重新打开项目。 */
+  remove(projectId: string, path: string): Promise<WorkbenchSnapshot | void>;
+  rename(projectId: string, from: string, to: string): Promise<WorkbenchSnapshot | void>;
   /** 移动文件或整个文件夹前缀（单次事务）。 */
-  move(projectId: string, from: string, to: string): Promise<void>;
+  move(projectId: string, from: string, to: string): Promise<WorkbenchSnapshot | void>;
   status(projectId: string): Promise<WorkbenchStatus>;
   /** 桌面绑定仓库可只读核对指定的已提交路径。 */
   readHead?(projectId: string, paths: readonly string[]): Promise<WorkbenchHeadProof | null>;
@@ -547,8 +548,8 @@ export class WorkbenchSession {
       if (this.#state.projectId !== projectId) return;
     }
     return this.#transition(async () => {
-      await this.backend.remove(projectId, path);
-      return this.backend.open(projectId);
+      const snapshot = await this.backend.remove(projectId, path);
+      return snapshot ?? this.backend.open(projectId);
     });
   }
 
@@ -559,8 +560,8 @@ export class WorkbenchSession {
       if (this.#state.projectId !== projectId) return;
     }
     return this.#transition(async () => {
-      await this.backend.rename(projectId, from, to);
-      return this.backend.open(projectId);
+      const snapshot = await this.backend.rename(projectId, from, to);
+      return snapshot ?? this.backend.open(projectId);
     });
   }
 
@@ -571,8 +572,8 @@ export class WorkbenchSession {
       if (this.#state.projectId !== projectId) return;
     }
     return this.#transition(async () => {
-      await this.backend.move(projectId, from, to);
-      return this.backend.open(projectId);
+      const snapshot = await this.backend.move(projectId, from, to);
+      return snapshot ?? this.backend.open(projectId);
     });
   }
 
