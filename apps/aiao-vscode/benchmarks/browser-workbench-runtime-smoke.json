@@ -1,4 +1,55 @@
 {
+  "browser": "160.0.8195.19",
+  "cells": [
+    {
+      "runtime": "almostnode",
+      "round": 1,
+      "loadavg": 51.2763671875,
+      "errors": [],
+      "elapsedMs": 3567,
+      "worker": "/__sw__.js"
+    },
+    {
+      "runtime": "burrow",
+      "round": 1,
+      "loadavg": 52.6953125,
+      "errors": [],
+      "elapsedMs": 722,
+      "worker": "/sw.js"
+    },
+    {
+      "runtime": "almostnode",
+      "round": 2,
+      "loadavg": 52.6953125,
+      "errors": [],
+      "elapsedMs": 2579,
+      "worker": "/__sw__.js"
+    },
+    {
+      "runtime": "burrow",
+      "round": 2,
+      "loadavg": 53.84033203125,
+      "errors": [],
+      "elapsedMs": 524,
+      "worker": "/sw.js"
+    },
+    {
+      "runtime": "almostnode",
+      "round": 3,
+      "loadavg": 53.84033203125,
+      "errors": [],
+      "elapsedMs": 2786,
+      "worker": "/__sw__.js"
+    },
+    {
+      "runtime": "burrow",
+      "round": 3,
+      "loadavg": 57.21630859375,
+      "errors": [],
+      "elapsedMs": 386,
+      "worker": "/sw.js"
+    }
+  ],
   "sources": {
     "almostnode": [
       "https://registry.npmjs.org/almostnode/-/almostnode-0.2.14.tgz",
@@ -53,56 +104,5 @@
       "O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w=="
     ]
   },
-  "startedAt": "2026-12-19T18:48:43.013Z",
-  "cells": [
-    {
-      "runtime": "almostnode",
-      "round": 1,
-      "loadavg": 51.2763671875,
-      "errors": [],
-      "elapsedMs": 3567,
-      "worker": "/__sw__.js"
-    },
-    {
-      "runtime": "burrow",
-      "round": 1,
-      "loadavg": 52.6953125,
-      "errors": [],
-      "elapsedMs": 722,
-      "worker": "/sw.js"
-    },
-    {
-      "runtime": "almostnode",
-      "round": 2,
-      "loadavg": 52.6953125,
-      "errors": [],
-      "elapsedMs": 2579,
-      "worker": "/__sw__.js"
-    },
-    {
-      "runtime": "burrow",
-      "round": 2,
-      "loadavg": 53.84033203125,
-      "errors": [],
-      "elapsedMs": 524,
-      "worker": "/sw.js"
-    },
-    {
-      "runtime": "almostnode",
-      "round": 3,
-      "loadavg": 53.84033203125,
-      "errors": [],
-      "elapsedMs": 2786,
-      "worker": "/__sw__.js"
-    },
-    {
-      "runtime": "burrow",
-      "round": 3,
-      "loadavg": 57.21630859375,
-      "errors": [],
-      "elapsedMs": 386,
-      "worker": "/sw.js"
-    }
-  ],
-  "browser": "160.0.8195.19"
+  "startedAt": "2026-12-19T18:48:43.013Z"
 }

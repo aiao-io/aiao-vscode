@@ -330,6 +330,9 @@ async function measureCell(runtime, template, round) {
     cell.steps.browserRssBytes = browserRssBytes();
   } catch (cause) {
     // 步骤失败已记进 errors；步骤之外的失败（页面操作、选择器）也要记下，再继续下一格
+    // 仅运行内置的空白模板，保留终端尾部便于区分依赖、运行时版本和启动失败。
+    const terminal = await page.evaluate(() => window.__terminal?.join('')).catch(() => null);
+    if (terminal) cell.terminalTail = plain(terminal).replaceAll('\r', '').slice(-1600);
     if (!(cause instanceof StepFailure)) cell.errors.push(cause instanceof Error ? cause.message : String(cause));
   } finally {
     cell.runDownloadedBytes = downloaded;
