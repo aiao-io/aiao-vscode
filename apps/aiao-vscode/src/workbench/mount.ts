@@ -1313,6 +1313,15 @@ export function mountWorkbench(
 
   /** 打开本地文件夹：目录选择器读取后登记为受控模板项目并打开，取消选择静默。 */
   async function openFolder(): Promise<void> {
+    try {
+      await importFolder();
+    } catch (cause) {
+      if (!disposed && !(cause instanceof DOMException && cause.name === 'AbortError')) docking.showTool('problems');
+      throw cause;
+    }
+  }
+
+  async function importFolder(): Promise<void> {
     requireIndependentProject();
     if (options.embedded) {
       const imported = await requestFolderProject(root, lifetime.signal);
