@@ -319,9 +319,9 @@ describe('GitHub API client', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       base_tree: 'base-tree',
       tree: [
-        { path: 'a.ts', mode: '100644', content: 'hello' },
-        { path: 'logo.png', mode: '100644', sha: 'blob-logo' },
-        { path: 'gone.ts', sha: null }
+        { type: 'blob', path: 'a.ts', mode: '100644', content: 'hello' },
+        { type: 'blob', path: 'logo.png', mode: '100644', sha: 'blob-logo' },
+        { type: 'blob', path: 'gone.ts', sha: null }
       ]
     });
 
@@ -362,6 +362,22 @@ describe('GitHub API client', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ ref: 'refs/heads/feature#hash' }));
     await api.updateRef('octo', 'one', 'heads/feature#hash', 'new-sha');
     expect(calledUrl().url).toContain('/git/refs/heads/feature%23hash');
+  });
+
+  it('creates a new branch from a chosen sha and omits a base for complete snapshot trees', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ref: 'refs/heads/task/one' }));
+    await api.createBranch('octo', 'one', 'task/one', 'head');
+    expect(calledUrl().url).toBe('https://api.github.com/repos/octo/one/git/refs');
+    expect(calledUrl().init.method).toBe('POST');
+    expect(JSON.parse(String(calledUrl().init.body))).toEqual({ ref: 'refs/heads/task/one', sha: 'head' });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ sha: 'tree' }));
+    await api.createTree('octo', 'one', null, [{ path: 'a', content: 'x' }]);
+    expect(JSON.parse(String(calledUrl(1).init.body))).toEqual({
+      tree: [{ path: 'a', mode: '100644', type: 'blob', content: 'x' }]
+    });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ full_name: 'octo/two' }));
+    await api.createRepository('two', true, true);
+    expect(JSON.parse(String(calledUrl(2).init.body))).toEqual({ name: 'two', private: true, auto_init: true });
   });
 
   it('creates a repository for the authenticated user', async () => {

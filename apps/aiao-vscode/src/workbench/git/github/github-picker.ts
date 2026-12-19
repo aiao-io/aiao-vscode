@@ -2,7 +2,7 @@ import { createCodicon } from '../../workbench-icons.js';
 import type { GitHubApi } from './github-api.js';
 import { GitHubApiError } from './github-api.js';
 import { ensureGithubStyle } from './github-style.js';
-import type { GitHubBranch, GitHubRepoSummary } from './github-types.js';
+import type { GitHubBranch, GitHubRepo, GitHubRepoSummary } from './github-types.js';
 
 export interface GitHubRemoteTarget {
   readonly owner: string;
@@ -12,6 +12,7 @@ export interface GitHubRemoteTarget {
 
 export interface GitHubRepositoryRequestOptions {
   /** 认证失败时等待登录完成，再恢复原请求。 */
+  readonly chooseBranch?: (repo: GitHubRepo) => Promise<string | null>;
   readonly onLogin?: () => void | Promise<void>;
   readonly recentRepositories?: readonly GitHubRemoteTarget[];
 }
@@ -66,7 +67,7 @@ function isAddress(value: string): boolean {
   return /[/:@]/.test(value);
 }
 
-/** 先选择远端提供程序，再选择仓库；接受仓库后直接打开默认分支。 */
+/** 先选择远端提供程序，再选择仓库；链接指定分支时跳过选择。 */
 export function requestGitHubRepository(
   host: HTMLElement,
   api: GitHubApi,
@@ -233,7 +234,9 @@ export function requestGitHubRepository(
       try {
         const repository = await api.getRepository(address.owner, address.repo);
         if (!current(expected)) return;
-        settle({ owner: repository.owner, repo: repository.repo, branch: address.branch ?? repository.defaultBranch });
+        const branch =
+          address.branch ?? (options.chooseBranch ? await options.chooseBranch(repository) : repository.defaultBranch);
+        if (current(expected)) settle(branch ? { owner: repository.owner, repo: repository.repo, branch } : null);
       } catch (cause) {
         if (current(expected)) renderError(cause, () => void openRepository(address));
       }

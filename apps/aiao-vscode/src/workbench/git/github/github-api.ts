@@ -54,7 +54,8 @@ export interface GitHubApi {
   createTree(owner: string, repo: string, baseTree: string | null, items: readonly GitHubTreeItem[]): Promise<string>;
   createCommit(owner: string, repo: string, message: string, tree: string, parents: readonly string[]): Promise<string>;
   updateRef(owner: string, repo: string, ref: string, sha: string, force?: boolean): Promise<void>;
-  createRepository(name: string, isPrivate: boolean): Promise<GitHubRepoSummary>;
+  createBranch(owner: string, repo: string, branch: string, sha: string): Promise<void>;
+  createRepository(name: string, isPrivate: boolean, initialize?: boolean): Promise<GitHubRepoSummary>;
   getZipball(owner: string, repo: string, ref: string, maxBytes?: number): Promise<Uint8Array>;
   quota(): GitHubQuota;
   clearCache(): void;
@@ -459,11 +460,12 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
         await requestJson(`${repoPath(owner, repo)}/git/trees`, {
           method: 'POST',
           body: JSON.stringify({
-            base_tree: baseTree,
+            base_tree: baseTree ?? undefined,
             tree: items.map(item => {
-              if (item.sha === null) return { path: item.path, sha: null };
+              if (item.sha === null) return { path: item.path, type: 'blob', sha: null };
               return {
                 path: item.path,
+                type: 'blob',
                 mode: item.mode ?? '100644',
                 ...(item.content !== undefined ? { content: item.content } : { sha: item.sha })
               };
@@ -502,9 +504,19 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
       });
     },
 
-    async createRepository(name: string, isPrivate: boolean): Promise<GitHubRepoSummary> {
+    async createBranch(owner: string, repo: string, branch: string, sha: string): Promise<void> {
+      await requestJson(`${repoPath(owner, repo)}/git/refs`, {
+        method: 'POST',
+        body: JSON.stringify({ ref: `refs/heads/${branch}`, sha })
+      });
+    },
+
+    async createRepository(name: string, isPrivate: boolean, initialize = false): Promise<GitHubRepoSummary> {
       const json = asRecord(
-        await requestJson('/user/repos', { method: 'POST', body: JSON.stringify({ name, private: isPrivate }) })
+        await requestJson('/user/repos', {
+          method: 'POST',
+          body: JSON.stringify({ name, private: isPrivate, auto_init: initialize || undefined })
+        })
       );
       return parseRepoSummary(json);
     },

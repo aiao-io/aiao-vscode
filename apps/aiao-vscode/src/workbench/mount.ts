@@ -23,6 +23,7 @@ import { formatWorkbenchSource } from './formatter.js';
 import { createGitBackend } from './git-backend.js';
 import { decodeFileBytes, encodeFileBytes } from './git/file-encoding.js';
 import { assertGitPath, assertNoPathCollisions } from './git/git-paths.js';
+import { publishProject, requestBranch, requestPublish } from './git/github/github-actions.js';
 import type { GitHubApi } from './git/github/github-api.js';
 import { GitHubApiError } from './git/github/github-api.js';
 import type { GitHubAuth } from './git/github/github-auth.js';
@@ -1334,15 +1335,69 @@ export function mountWorkbench(
   async function openGitHubRepository(): Promise<void> {
     requireIndependentProject();
     if (!options.githubApi) throw new Error('GitHub 能力未启用');
-    const target = await requestGitHubRepository(root, options.githubApi, {
+    const api = options.githubApi;
+    const target = await requestGitHubRepository(root, api, {
+      chooseBranch: repo => requestBranch(root, api, repo, !!githubSession),
       onLogin: options.githubAuth ? () => void openGitHubLogin() : undefined
     });
     if (disposed || !target) return;
+    await openRemote(target);
+  }
+  async function openRemote(target: { owner: string; repo: string; branch: string }): Promise<void> {
     const info = githubProjectInfo(target.owner, target.repo, target.branch);
     await catalog.put(info);
     projects = [...projects.filter(item => item.id !== info.id), info];
     await openProject(info.id);
-    log('output', `已打开 ${info.name}`);
+    if (session.state.projectId === info.id) log('output', `已打开 ${info.name}（${target.branch}）`);
+  }
+
+  async function switchGitHubBranch(): Promise<void> {
+    requireIndependentProject();
+    const api = options.githubApi;
+    const remote = project?.remote;
+    if (!api || !remote) return;
+    const repo = await api.getRepository(remote.owner, remote.repo);
+    if (disposed || project?.remote !== remote) return;
+    const branch = await requestBranch(root, api, repo, !!githubSession, remote.branch);
+    if (disposed || !branch || project?.remote !== remote || branch === remote.branch) return;
+    await openRemote({ ...remote, branch });
+  }
+
+  async function publishGitHub(): Promise<void> {
+    requireIndependentProject();
+    const api = options.githubApi;
+    if (!api || !project || project.remote) return;
+    const { projectId, revision, files, dirty } = session.state;
+    if (dirty) throw new Error('请先保存所有文件再发布');
+    if (!(await reauthenticateGitHub()) || disposed || session.state.projectId !== projectId) return;
+    const choice = await requestPublish(root, project.name, Object.keys(files));
+    if (disposed || !choice) return;
+    if (session.state.projectId !== projectId || session.state.revision !== revision || session.state.dirty)
+      throw new Error('项目内容已经变化，请重新确认发布');
+    const target = await publishProject(api, choice, files);
+    const info = githubProjectInfo(target.owner, target.repo, target.branch);
+    await catalog.put(info);
+    projects = [info, ...projects.filter(item => item.id !== info.id)];
+    log('output', `已发布到 GitHub：${info.name}（${target.branch}）。当前仍为本地项目，可从最近项目打开远程仓库。`);
+  }
+
+  function githubMenus(busy: boolean): MenuEntry[] {
+    if (!options.githubApi) return [];
+    const items: MenuEntry[] = [
+      { label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: busy }
+    ];
+    if (project && !options.desktopProject) {
+      if (project.remote)
+        items.push({
+          label: '切换或新建 GitHub 分支…',
+          id: 'github-branch',
+          action: switchGitHubBranch,
+          disabled: busy
+        });
+      else if (options.githubAuth)
+        items.push({ label: '发布到 GitHub…', id: 'github-publish', action: publishGitHub, disabled: busy });
+    }
+    return items;
   }
 
   /** 应用拖放反馈：目标行整行高亮（VS Code 的 drop-target），根区落点冒泡到最后一行。 */
@@ -2601,9 +2656,7 @@ export function mountWorkbench(
         action: openFolder,
         disabled: switchBusy || (!options.embedded && !('showDirectoryPicker' in window))
       },
-      ...(options.githubApi ?
-        [{ label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: switchBusy }]
-      : []),
+      ...githubMenus(switchBusy),
       { label: '导入项目', id: 'import', action: importProject, disabled: switchBusy },
       { label: '导出项目', id: 'export', action: exportProject, disabled: !editable },
       ...desktopFileMenus(busy),
@@ -2650,9 +2703,7 @@ export function mountWorkbench(
         action: openFolder,
         disabled: busy || (!options.embedded && !('showDirectoryPicker' in window))
       },
-      ...(options.githubApi ?
-        [{ label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: busy }]
-      : []),
+      ...githubMenus(busy),
       { label: '新建项目', id: 'new-project', action: newProject, disabled: busy },
       { label: '导入项目', id: 'import', action: importProject, disabled: busy },
       ...desktopFileMenus(busy)
