@@ -46,7 +46,7 @@ updates:
       # （apps/aiao-vscode/vendor/vivari/<版本>/），升级见 apps/aiao-vscode/README.md 的说明，手工进行。
       - dependency-name: '@vivari/core'
     groups:
-      # @aiao/* 由 aiao-io/rxdb 同批发版，彼此是精确版本的 peer，必须一起升。
+      # @aiao/* 由 aiao-io/aiao（0.0.29 及之前在 aiao-io/rxdb）同批发版，彼此是精确版本的 peer，必须一起升。
       aiao:
         patterns: ['@aiao/*']
       # Angular 各包版本必须对齐：package.json 里都是精确版本，靠这个分组一起升。

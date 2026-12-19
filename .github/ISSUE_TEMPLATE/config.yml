@@ -7,5 +7,5 @@ contact_links:
     url: https://vscode.aiao.io/
     about: Try the deployed workbench. 在线试用浏览器开发工作台。
   - name: 📦 AiaoRX (data layer) issues
-    url: https://github.com/aiao-io/rxdb/issues
-    about: Problems in @aiao/* packages belong to aiao-io/rxdb. @aiao/* 包的问题请提到 aiao-io/rxdb。
+    url: https://github.com/aiao-io/aiao/issues
+    about: Problems in @aiao/* packages belong to aiao-io/aiao. @aiao/* 包的问题请提到 aiao-io/aiao。

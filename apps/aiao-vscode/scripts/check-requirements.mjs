@@ -3,20 +3,21 @@
 // 本仓库的故事（US-404～US-413，从 aiao-io/rxdb 迁来时的编号）还没有改成 <APP>-US-XXX 的 frontmatter 结构，
 // 兄弟仓库那套完整的故事门禁（YAML、AC 编号、依赖、派生视图）套不上，这里只守两条能机械判定的规则：
 //   1. 相对链接（行内链接与引用式定义，代码里的不算）的目标必须存在（文件或目录；锚点不核对）；
-//   2. 需求文档（含模板、frontmatter、代码块）里出现的每一处 github.com/aiao-io/rxdb 或
-//      raw.githubusercontent.com/aiao-io/rxdb 都会被检查，不论写法、也不论 GitHub 是否把它渲染成链接：
-//      文件引用必须钉 PINNED_RXDB_COMMITS 里登记的 40 位提交 SHA，放行页面之外的写法一律报错（fail closed）。
+//   2. 需求文档（含模板、frontmatter、代码块）里出现的每一处平台仓库链接（github.com 或 raw.githubusercontent.com 上的
+//      aiao-io/rxdb，以及 0.0.30 起平台迁去的 aiao-io/aiao）都会被检查，不论写法、也不论 GitHub 是否把它渲染成链接：
+//      文件引用必须钉该仓库登记名单（PINNED_RXDB_COMMITS / PINNED_AIAO_COMMITS）里的 40 位提交 SHA，
+//      放行页面之外的写法一律报错（fail closed）。
 //
 // 规则 2 不模拟 GitHub 渲染（解析器和真实渲染在边角上对不上，每一处都是漏判），而是在原文上做严格的超集扫描：
 //   - 逐行预处理一份副本：解码 HTML 字符实体（命名与数字），把 `\` 换成 `/`，把 `%XX` 中属于 ASCII 字母、数字、
 //     `-._~` 的解码回原字符；只在副本上扫描，报错显示原文片段；
-//   - 不区分大小写，按位置逐个找出每一处「主机 + /aiao-io/rxdb」：主机是 github.com、www.github.com 或
+//   - 不区分大小写，按位置逐个找出每一处「主机 + /aiao-io/<rxdb|aiao>」：主机是 github.com、www.github.com 或
 //     raw.githubusercontent.com，前面不能是字母、数字、`.`、`-`（排除 notgithub.com），主机、owner、repo 之间可以有
-//     多个斜杠（GitHub 照样打开），rxdb 后面不能紧跟仓库名字符（排除 rxdb-test、rxdb.git）；有没有协议都算；
-//   - 从 rxdb 之后读路径段：连续的 / 折叠成一个（GitHub 照样打开），每段一直读到边界字符（/、空白、?、#、
+//     多个斜杠（GitHub 照样打开），仓库名后面不能紧跟仓库名字符（排除 rxdb-test、rxdb.git、aiao-vscode）；有没有协议都算；
+//   - 从仓库名之后读路径段：连续的 / 折叠成一个（GitHub 照样打开），每段一直读到边界字符（/、空白、?、#、
 //     < > " ' ` ( ) [ ] { } |）为止，段里可以有非 ASCII 字符，判定前对每段做百分号解码。判定：没有段（仓库根）放行；
 //     任何一段是 `.` / `..` 都报错（点段伪装）；查完点段后，最后一段末尾的 `.,;:!?*_~`（句末标点、强调符号）不算；blob / tree / raw / blame 与
-//     raw.githubusercontent.com 是文件引用，ref 必须是登记过的 SHA（模板文件里允许 `<…>` / `XXX` 占位）；
+//     raw.githubusercontent.com 是文件引用，ref 必须是该仓库登记过的 SHA（模板文件里允许 `<…>` / `XXX` 占位）；
 //     pull/<N>（子页只允许 files、commits、checks）、issues/<N>、commit/<40 位十六进制>、actions/runs/<N> 放行；
 //     其余一律报「无法识别」。`pull/275，已合并` 的第 2 段是「275，已合并」，报无法识别并提示在 URL 后面加空格——
 //     GitHub 也会把这些字并进链接，渲染出的本来就是坏链接。
@@ -39,6 +40,17 @@ export const PINNED_RXDB_COMMITS = [
   'bc30421ef23bed54ea596377141a8b91e7f42eb6'
 ];
 
+/**
+ * 登记过的 aiao-io/aiao 固定提交：0.0.30 发布提交（tag v0.0.30，平台迁到 aiao-io/aiao 后的首发，`@aiao/rxdb*` 改名为 `@aiao/rx*`）。
+ * 两个仓库的提交互不通用：拿 rxdb 的 SHA 钉 aiao 的链接同样报「不在登记名单里」。
+ */
+export const PINNED_AIAO_COMMITS = ['555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996'];
+
+/** 受检查的平台仓库（aiao-io 下）与各自的登记名单。 */
+const PINNED_BY_REPO = { rxdb: PINNED_RXDB_COMMITS, aiao: PINNED_AIAO_COMMITS };
+const LIST_NAME = { rxdb: 'PINNED_RXDB_COMMITS', aiao: 'PINNED_AIAO_COMMITS' };
+const REPOS = Object.keys(PINNED_BY_REPO);
+
 /** 模板复制到的目录（相对模板所在目录），说明里用的写法，以及按哪个子目录解析相对链接。 */
 const TEMPLATE_DESTINATIONS = {
   'story.template.md': { label: 'stories/<domain>/', subdirectory: '_domain_' },
@@ -52,7 +64,6 @@ const PULL_SUBPAGES = ['files', 'commits', 'checks'];
 /** 文件引用的路由（github.com）：第 2 段是 ref。 */
 const FILE_ROUTES = ['blob', 'tree', 'raw', 'blame'];
 const OWNER = 'aiao-io';
-const REPO = 'rxdb';
 /** 最后一段末尾不算的句末标点与 markdown 强调符号。 */
 const TRAILING = /[.,;:!?*_~]+$/;
 const HOSTS = ['github.com', 'raw.githubusercontent.com'];
@@ -63,7 +74,7 @@ const HOST_BOUNDARY = /[a-z0-9.-]/;
 const ENTITY = /&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]*;?)/y;
 const PERCENT = /%([0-9A-Fa-f]{2})/y;
 const UNRESERVED = /^[A-Za-z0-9._~-]$/;
-const FIX_PIN = '改成 blob/<登记的 40 位 SHA>/…（新提交先核对内容，再登记到 PINNED_RXDB_COMMITS）';
+const fixPin = repo => `改成 blob/<登记的 40 位 SHA>/…（新提交先核对内容，再登记到 ${LIST_NAME[repo]}）`;
 const FIX_SPACE = 'URL 后面紧跟了非 ASCII 文字（GitHub 会把它们并进链接，渲染出的是坏链接），在 URL 后面加空格；';
 const FIX_PAGE =
   '改成钉 SHA 的文件引用，或仓库根、pull/<N>[/files|commits|checks]、issues/<N>、commit/<40 位 SHA>、actions/runs/<N>';
@@ -116,10 +127,10 @@ export function decodeLine(line) {
 const asciiLower = text => text.replace(/[A-Z]/g, char => char.toLowerCase());
 
 /**
- * 一行副本里每一处 rxdb 主机 + 仓库名。
- * @returns {{ start: number, host: string, end: number }[]} start 含协议，end 是 /aiao-io/rxdb 之后的下标
+ * 一行副本里每一处平台仓库的主机 + 仓库名。
+ * @returns {{ start: number, host: string, repo: string, end: number }[]} start 含协议，end 是 /aiao-io/<repo> 之后的下标
  */
-function rxdbOccurrences(lower) {
+function repoOccurrences(lower) {
   const found = [];
   // 按 owner 逐个定位，再往前认斜杠与主机、往后认斜杠与仓库名：主机用相等比较，不拿主机名做子串查找
   for (let at = lower.indexOf(OWNER); at !== -1; at = lower.indexOf(OWNER, at + 1)) {
@@ -133,22 +144,24 @@ function rxdbOccurrences(lower) {
     let hostStart = slashes - host.length;
     if (host === 'github.com' && hostStart >= 4 && lower.slice(hostStart - 4, hostStart) === 'www.') hostStart -= 4;
     if (hostStart > 0 && HOST_BOUNDARY.test(lower[hostStart - 1])) continue;
-    let repo = at + OWNER.length;
-    const afterOwner = repo;
-    while (lower[repo] === '/') repo += 1;
-    if (repo === afterOwner || lower.slice(repo, repo + REPO.length) !== REPO) continue;
-    const end = repo + REPO.length;
+    let repoStart = at + OWNER.length;
+    const afterOwner = repoStart;
+    while (lower[repoStart] === '/') repoStart += 1;
+    if (repoStart === afterOwner) continue;
+    const repo = REPOS.find(name => lower.slice(repoStart, repoStart + name.length) === name);
+    if (!repo) continue;
+    const end = repoStart + repo.length;
     if (end < lower.length && REPO_NAME_CHAR.test(lower[end])) continue;
     const scheme = ['https://', 'http://', '//'].find(
       prefix => hostStart >= prefix.length && lower.slice(hostStart - prefix.length, hostStart) === prefix
     );
-    found.push({ start: hostStart - (scheme?.length ?? 0), host, end });
+    found.push({ start: hostStart - (scheme?.length ?? 0), host, repo, end });
   }
   return found;
 }
 
 /**
- * 从 rxdb 之后读路径段：连续的 / 折叠，每段读到边界字符为止（段里可以有非 ASCII 字符）。模板占位符 `<…>` 当作一整段
+ * 从仓库名之后读路径段：连续的 / 折叠，每段读到边界字符为止（段里可以有非 ASCII 字符）。模板占位符 `<…>` 当作一整段
  * 读进来，判定时只有模板文件放行。
  * @returns {{ segments: string[], end: number }} segments 已做百分号解码
  */
@@ -180,29 +193,32 @@ const safeDecodeComponent = text => {
 const nonAscii = text => /\P{ASCII}/u.test(text ?? '');
 
 /**
- * 一处 rxdb 引用的违规原因（`类别：修正提示`），合规返回 undefined。
+ * 一处平台仓库引用的违规原因（`类别：修正提示`），合规返回 undefined。
  * @param {string} host 主机（去掉 www.）
  * @param {string[]} segments 路径段（已折叠空段、已百分号解码）
  * @param {boolean} template 是否模板文件
+ * @param {'rxdb' | 'aiao'} repo aiao-io 下的仓库名，决定用哪份登记名单
  */
-export function rxdbViolation(host, segments, template = false) {
+export function referenceViolation(host, segments, template = false, repo = 'rxdb') {
   if (segments.some(segment => segment === '.' || segment === '..'))
     return '路径里有点段：. / .. 会让放行的页面实际指向别的文件，写出归一化后的路径';
   // 点段查完之后，最后一段末尾的句末标点与强调符号（…/pull/275.、**…/pull/275**）不算；中间的段原样判定
   const last = segments.at(-1)?.replace(TRAILING, '');
   const judged = last ? [...segments.slice(0, -1), last] : segments.slice(0, -1);
   if (judged.length === 0) return undefined;
-  return judge(host, judged, template);
+  return judge(host, judged, template, repo);
 }
 
-function judge(host, segments, template) {
+function judge(host, segments, template, repo) {
   const route = segments[0].toLowerCase();
   const raw = host === 'raw.githubusercontent.com';
   if (raw || FILE_ROUTES.includes(route)) {
     const ref = raw ? segments[0] : segments[1];
     if (template && (ref === 'XXX' || /^<[^<>\s]*>$/.test(ref ?? ''))) return undefined;
-    if (!PINNED.test(ref ?? '')) return `文件引用没有钉40位提交SHA：${nonAscii(ref) ? FIX_SPACE : ''}${FIX_PIN}`;
-    return PINNED_RXDB_COMMITS.includes(ref.toLowerCase()) ? undefined : `文件引用钉的提交不在登记名单里：${FIX_PIN}`;
+    if (!PINNED.test(ref ?? '')) return `文件引用没有钉40位提交SHA：${nonAscii(ref) ? FIX_SPACE : ''}${fixPin(repo)}`;
+    return PINNED_BY_REPO[repo].includes(ref.toLowerCase()) ?
+        undefined
+      : `文件引用钉的提交不在登记名单里：${fixPin(repo)}`;
   }
   const [, id, sub, extra] = segments;
   const number = /^\d+$/.test(id ?? '');
@@ -220,19 +236,19 @@ function judge(host, segments, template) {
 }
 
 /**
- * 一个文件里每一处 rxdb 引用的违规项。
- * @returns {string[]} 形如 `<文件>:<行>: aiao-io/rxdb <类别>：<修正提示> → <原文片段>`
+ * 一个文件里每一处平台仓库引用的违规项。
+ * @returns {string[]} 形如 `<文件>:<行>: aiao-io/<repo> <类别>：<修正提示> → <原文片段>`
  */
-export function checkRxdbReferences(name, text, template = false) {
+export function checkRepoReferences(name, text, template = false) {
   const errors = [];
   text.split('\n').forEach((line, index) => {
     const decoded = decodeLine(line);
-    for (const { start, host, end } of rxdbOccurrences(asciiLower(decoded.text))) {
+    for (const { start, host, repo, end } of repoOccurrences(asciiLower(decoded.text))) {
       const { segments, end: stop } = readSegments(decoded.text, end);
-      const violation = rxdbViolation(host, segments, template);
+      const violation = referenceViolation(host, segments, template, repo);
       if (!violation) continue;
       const fragment = line.slice(decoded.from[start], decoded.to[stop - 1]);
-      errors.push(`${name}:${index + 1}: aiao-io/rxdb ${violation} → ${fragment}`);
+      errors.push(`${name}:${index + 1}: aiao-io/${repo} ${violation} → ${fragment}`);
     }
   });
   return errors;
@@ -291,7 +307,7 @@ export async function checkRequirementLinks(root, roots) {
       const name = relative(root, file);
       const template = file.endsWith('.template.md');
       const text = await readFile(file, 'utf8');
-      const fileErrors = checkRxdbReferences(name, text, template).map(error => ({ error, line: lineOf(error) }));
+      const fileErrors = checkRepoReferences(name, text, template).map(error => ({ error, line: lineOf(error) }));
       const lines = maskCode(text);
       for (const [index, line] of lines.entries()) {
         const targets = [...line.matchAll(LINK)].map(match => match[1]);

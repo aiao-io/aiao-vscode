@@ -4,7 +4,12 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkRequirementLinks, PINNED_RXDB_COMMITS, REQUIREMENT_ROOTS } from './check-requirements.mjs';
+import {
+  checkRequirementLinks,
+  PINNED_AIAO_COMMITS,
+  PINNED_RXDB_COMMITS,
+  REQUIREMENT_ROOTS
+} from './check-requirements.mjs';
 
 const SHA = '3e75ddd35af44a056dc4794555642fde17c15e35';
 const RXDB = 'https://github.com/aiao-io/rxdb';
@@ -335,6 +340,32 @@ test('rxdb-test、rxdb.git、notgithub.com、github.community 不误扫', async 
     ]),
     []
   );
+});
+
+// 平台仓库从 aiao-io/rxdb 迁到 aiao-io/aiao（0.0.30 起）：新仓库的链接同样要钉登记过的 SHA，两边的名单互不通用。
+test('aiao-io/aiao 与 aiao-io/rxdb 一样检查，各用各的登记名单', async () => {
+  const AIAO = 'https://github.com/aiao-io/aiao';
+  const RELEASE = '555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996';
+  assert.deepEqual(PINNED_AIAO_COMMITS, [RELEASE]);
+  const errors = await check([
+    `[发布](${AIAO}/blob/${RELEASE}/website/docs/migration/package-rename.md) [根](${AIAO}) [PR](${AIAO}/pull/1)`,
+    `[分支](${AIAO}/blob/main/CHANGELOG.md)`,
+    `[借用 rxdb 的 SHA](${AIAO}/blob/${SHA}/a.md)`,
+    `[借用 aiao 的 SHA](${RXDB}/blob/${RELEASE}/a.md)`,
+    '[raw](https://raw.githubusercontent.com/AIAO-IO/Aiao/main/a.md)',
+    '[兄弟仓库](https://github.com/aiao-io/aiao-vscode/blob/main/a.md) https://github.com/aiao-io/aiao-desktop/tree/main'
+  ]);
+  assert.deepEqual(
+    errors.map(error => error.replace(/^([^:]+:\d+): (aiao-io\/\S+) (\S+?)：.*$/, '$1 $2 $3')),
+    [
+      `docs/a.md:2 aiao-io/aiao ${UNPINNED}`,
+      `docs/a.md:3 aiao-io/aiao ${UNREGISTERED}`,
+      `docs/a.md:4 aiao-io/rxdb ${UNREGISTERED}`,
+      `docs/a.md:5 aiao-io/aiao ${UNPINNED}`
+    ]
+  );
+  assert.match(errors[0], /PINNED_AIAO_COMMITS/);
+  assert.match(errors[2], /PINNED_RXDB_COMMITS/);
 });
 
 // 只有模板文件允许 ref 写成占位符（<…> 或 XXX）。
