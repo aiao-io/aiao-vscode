@@ -8,7 +8,7 @@ export default defineConfig({
   outputDir: './test-output/playwright/output',
   // CI 上传 {projectRoot}/test-output/playwright/：trace / 截图在 output/，html 报告在 report/
   reporter: [['list'], ['html', { outputFolder: './test-output/playwright/report', open: 'never' }]],
-  testMatch: ['workbench.spec.ts'],
+  testMatch: ['workbench.spec.ts', 'github.spec.ts'],
   timeout: 60000,
   workers: 1,
   use: {

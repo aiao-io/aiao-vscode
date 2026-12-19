@@ -4,6 +4,7 @@ import { createGitHubApi } from './github-api.js';
 import type { GitHubAuth, GitHubOAuthRequest } from './github-auth.js';
 import { createGitHubAuth, GITHUB_SESSION_UPDATED_KEY } from './github-auth.js';
 import { createGitHubBackend } from './github-backend.js';
+import { createGitHubChangesStore } from './github-changes.js';
 import type { GitHubSessionStore } from './github-session-store.js';
 import { createIndexedDbSessionStore, createMemorySessionStore } from './github-session-store.js';
 import type { GitHubSession } from './github-types.js';
@@ -112,7 +113,13 @@ export function createGitHubService(options: GitHubServiceOptions = {}): GitHubS
   return {
     auth,
     api,
-    createBackend: () => createGitHubBackend({ api }),
+    createBackend: () =>
+      createGitHubBackend({
+        api,
+        eagerLimit: 16,
+        store: createGitHubChangesStore(),
+        account: async () => (await auth.getSession())?.login ?? ''
+      }),
     getSession: () => auth.getSession(),
     beginOAuth: () => auth.beginOAuth()
   };

@@ -4,6 +4,7 @@ import { GIT_WORKBENCH_LIMITS, GitWorkbenchError } from '../git-protocol.js';
 import type { GitHubApi } from './github-api.js';
 import { GitHubApiError } from './github-api.js';
 import { createGitHubBackend } from './github-backend.js';
+import { createGitHubChangesStore } from './github-changes.js';
 
 function makeApi(): { [K in keyof GitHubApi]: ReturnType<typeof vi.fn> } {
   return {
@@ -75,6 +76,63 @@ describe('GitHub virtual repository backend', () => {
       return typeof value === 'string' ? text(value) : value;
     });
   }
+
+  it('索引大仓库时只拉取入口，首次选择按不可变提交加载，不产生删除或覆盖其他路径', async () => {
+    const id = 'github:octo/repo@main';
+    const files = { 'src/main.ts': 'entry', 'docs/b.md': 'deep', 'logo.png': new Uint8Array([0, 255]) };
+    remoteFiles(files);
+    api.getFileContents.mockImplementation(async (_owner, _repo, path: keyof typeof files) => {
+      const content = files[path];
+      return typeof content === 'string' ? text(content) : content;
+    });
+    const lazy = createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 });
+    const session = new WorkbenchSession(lazy);
+    await session.open(id);
+    expect(api.getBlobContents).not.toHaveBeenCalled();
+    expect(session.paths).toEqual(['src/main.ts', 'docs/b.md', 'logo.png']);
+    expect(Object.keys(session.state.files)).toEqual(['src/main.ts']);
+    session.edit('src/main.ts', 'dirty');
+    await session.ensureFile('docs/b.md');
+    await session.ensureFile('docs/b.md');
+    expect(session.state.files).toEqual({ 'src/main.ts': 'dirty', 'docs/b.md': 'deep' });
+    expect(api.getFileContents).toHaveBeenCalledTimes(2);
+    expect(api.getFileContents).toHaveBeenLastCalledWith('octo', 'repo', 'docs/b.md', 'remote-head');
+    await session.save();
+    expect((await lazy.status(id)).entries.map(e => e.path)).toEqual(['src/main.ts']);
+    await expect(lazy.save(id, { 'logo.png': 'oops' }, session.state.revision!)).rejects.toMatchObject({
+      code: 'path_collision'
+    });
+    await session.ensureFile('logo.png');
+    expect(session.state.files['logo.png']).toEqual(files['logo.png']);
+    expect(session.state.dirty).toBe(false);
+    expect((await lazy.status(id)).entries).toHaveLength(1);
+  });
+
+  it('跨会话恢复已保存修改、删除和新增，保留旧基线，隔离账号，拒绝标签页过期写入', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'a.ts': 'initial', 'deleted.ts': 'remove' });
+    const store = createGitHubChangesStore();
+    const start = (login = 'octo') =>
+      createGitHubBackend({ api: api as unknown as GitHubApi, store, account: async () => login });
+    const first = start();
+    const other = start();
+    const base = await first.open(id);
+    await other.open(id);
+    const changes = { 'a.ts': 'edited', 'new.png': new Uint8Array([0, 1, 255]) };
+    await first.save(id, changes, base.revision);
+    await first.stage(id, ['a.ts']);
+    await expect(other.save(id, {}, base.revision)).rejects.toMatchObject({ code: 'revision_conflict' });
+    first.dispose();
+    api.getBranchSha.mockResolvedValue('moved');
+    const next = start();
+    const restored = await next.open(id);
+    expect(restored.files).toEqual(changes);
+    expect((await next.status(id)).entries.map(e => e.index)).toEqual([' ', ' ', '?']);
+    expect((await next.status(id)).head).toBe('remote-head');
+    expect((await start('another').open(id)).files).toEqual(base.files);
+    await next.save(id, base.files, restored.revision);
+    expect((await start().open(id)).revision).toBe('moved');
+  });
 
   it('opens a repository snapshot with typed contents and branch encoding', async () => {
     await openMain();

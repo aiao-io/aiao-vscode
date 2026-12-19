@@ -21,6 +21,12 @@ export function createRouterBackend(options: RouterBackendOptions): WorkbenchBac
 
   return {
     open: (projectId: string): Promise<WorkbenchSnapshot> => backend(projectId).open(projectId),
+    deferredPaths: id => backend(id).deferredPaths?.(id) ?? [],
+    loadFile: async (id, path) => {
+      const target = backend(id);
+      if (!target.loadFile) throw new GitWorkbenchError('unsupported_operation', '当前项目不支持按需读取');
+      return target.loadFile(id, path);
+    },
     create: (projectId: string, files: WorkbenchFiles): Promise<WorkbenchSnapshot> =>
       backend(projectId).create(projectId, files),
     save: (projectId, files, expectedRevision, removedPaths): Promise<WorkbenchSnapshot> =>
@@ -49,7 +55,8 @@ export function createRouterBackend(options: RouterBackendOptions): WorkbenchBac
       if (!target.pull) throw new GitWorkbenchError('unsupported_operation', '当前项目不支持拉取远端更改');
       return target.pull(projectId);
     },
-    history: (projectId: string) => backend(projectId).history(projectId),
+    history: (projectId: string, page?: number) =>
+      page === undefined ? backend(projectId).history(projectId) : backend(projectId).history(projectId, page),
     restore: (projectId: string, oid: string): Promise<WorkbenchSnapshot> => backend(projectId).restore(projectId, oid),
     exportArchive: (projectId: string): Promise<Uint8Array> => backend(projectId).exportArchive(projectId),
     importArchive: (projectId: string, bytes: Uint8Array): Promise<void> =>

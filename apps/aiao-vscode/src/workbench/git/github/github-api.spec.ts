@@ -221,9 +221,12 @@ describe('GitHub API client', () => {
 
   it('walks truncated trees by fetching subtree trees and merges blob paths', async () => {
     fetchMock.mockResolvedValueOnce(
+      jsonResponse({ truncated: true, tree: [{ path: 'sub', type: 'tree', sha: 'omitted' }] })
+    );
+    fetchMock.mockResolvedValueOnce(
       jsonResponse({
         sha: 'root-sha',
-        truncated: true,
+        truncated: false,
         tree: [
           { path: 'a.ts', mode: '100644', type: 'blob', sha: 'blob-a' },
           { path: 'sub', mode: '040000', type: 'tree', sha: 'tree-sub' }
@@ -241,13 +244,17 @@ describe('GitHub API client', () => {
       { path: 'a.ts', sha: 'blob-a', mode: '100644' },
       { path: 'sub/b.ts', sha: 'blob-b', mode: '100755' }
     ]);
-    expect(calledUrl(1).url).toContain('/git/trees/tree-sub');
+    expect(calledUrl(1).url).toMatch(/\/git\/trees\/root-sha$/);
+    expect(calledUrl(2).url).toContain('/git/trees/tree-sub');
   });
 
   it('keeps identical subtree SHAs under each directory path', async () => {
     fetchMock.mockResolvedValueOnce(
+      jsonResponse({ truncated: true, tree: [{ path: 'sub', type: 'tree', sha: 'omitted' }] })
+    );
+    fetchMock.mockResolvedValueOnce(
       jsonResponse({
-        truncated: true,
+        truncated: false,
         tree: [
           { path: 'src', type: 'tree', sha: 'tree-shared' },
           { path: 'lib', type: 'tree', sha: 'tree-shared' }

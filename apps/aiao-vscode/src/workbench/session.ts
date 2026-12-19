@@ -62,6 +62,8 @@ export interface WorkbenchHeadProof {
 /** Git Worker 对工作台暴露的文件与版本管理入口。 */
 export interface WorkbenchBackend {
   open(projectId: string): Promise<WorkbenchSnapshot>;
+  deferredPaths?(projectId: string): readonly string[];
+  loadFile?(projectId: string, path: string): Promise<WorkbenchSnapshot>;
   create(projectId: string, files: WorkbenchFiles): Promise<WorkbenchSnapshot>;
   save(
     projectId: string,
@@ -83,7 +85,7 @@ export interface WorkbenchBackend {
   commit(projectId: string, message: string): Promise<string>;
   /** 拉取远端快照并保留不冲突的工作区与暂存更改。 */
   pull?(projectId: string): Promise<WorkbenchSnapshot>;
-  history(projectId: string): Promise<readonly WorkbenchCommit[]>;
+  history(projectId: string, page?: number): Promise<readonly WorkbenchCommit[]>;
   restore(projectId: string, oid: string): Promise<WorkbenchSnapshot>;
   exportArchive(projectId: string): Promise<Uint8Array>;
   importArchive(projectId: string, bytes: Uint8Array): Promise<void>;
@@ -213,7 +215,27 @@ export class WorkbenchSession {
     return this.#state;
   }
 
+  get paths(): string[] {
+    const id = this.#state.projectId;
+    const deferred = id ? this.backend.deferredPaths?.(id) : undefined;
+    return [...Object.keys(this.#state.files), ...(deferred ?? [])];
+  }
+
   constructor(readonly backend: WorkbenchBackend) {}
+
+  /** 将尚未下载的远端文件并入保存基线，保留用户正在输入的草稿。 */
+  ensureFile(path: string): Promise<void> {
+    const id = this.#project();
+    const generation = this.#generation;
+    const deferred = () => this.backend.deferredPaths?.(id).includes(path);
+    if (!deferred()) return Promise.resolve();
+    return this.#queueExternalSave(async () => {
+      if (!this.#current(generation) || this.#opening !== null || !deferred()) return;
+      const snapshot = await this.backend.loadFile!(id, path);
+      if (this.#current(generation) && snapshot.revision === this.#state.revision)
+        this.#mergeSavedSnapshot(snapshot, []);
+    });
+  }
 
   subscribe(listener: (state: WorkbenchState) => void): () => void {
     this.#assertOpen();
@@ -397,6 +419,8 @@ export class WorkbenchSession {
   edit(path: string, content: string): void {
     this.#assertOpen();
     assertGitPath(path);
+    if (this.#state.projectId && this.backend.deferredPaths?.(this.#state.projectId).includes(path))
+      throw new Error('请先打开文件再编辑');
     const files = { ...this.#state.files, [path]: content };
     assertNoPathCollisions(Object.keys(files));
     this.#update({ files, dirty: !equalFiles(files, this.#saved), error: null });
@@ -518,6 +542,10 @@ export class WorkbenchSession {
 
   async remove(path: string): Promise<void> {
     const projectId = this.#project();
+    if (this.backend.deferredPaths?.(projectId).includes(path)) {
+      await this.ensureFile(path);
+      if (this.#state.projectId !== projectId) return;
+    }
     return this.#transition(async () => {
       await this.backend.remove(projectId, path);
       return this.backend.open(projectId);
@@ -526,6 +554,10 @@ export class WorkbenchSession {
 
   async rename(from: string, to: string): Promise<void> {
     const projectId = this.#project();
+    if (this.backend.deferredPaths?.(projectId).includes(from)) {
+      await this.ensureFile(from);
+      if (this.#state.projectId !== projectId) return;
+    }
     return this.#transition(async () => {
       await this.backend.rename(projectId, from, to);
       return this.backend.open(projectId);
@@ -534,6 +566,10 @@ export class WorkbenchSession {
 
   async move(from: string, to: string): Promise<void> {
     const projectId = this.#project();
+    if (this.backend.deferredPaths?.(projectId).includes(from)) {
+      await this.ensureFile(from);
+      if (this.#state.projectId !== projectId) return;
+    }
     return this.#transition(async () => {
       await this.backend.move(projectId, from, to);
       return this.backend.open(projectId);

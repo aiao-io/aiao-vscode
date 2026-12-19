@@ -1056,14 +1056,15 @@ export function mountWorkbench(
     const current = () => !disposed && project?.id === id && request === gitRefresh;
     const statusRequest = backend.status(id);
     // 回显改变工作树而不改变提交；只复用已经显示且与当前 HEAD 绑定的历史。
+    const readHistory = () => (project?.remote ? backend.history(id, 1) : backend.history(id));
     const historyRequest =
       reuseRenderedHistory ?
         statusRequest.then(status =>
           !current() || (renderedHistory?.projectId === id && renderedHistory.head === status.head) ?
             undefined
-          : backend.history(id)
+          : readHistory()
         )
-      : backend.history(id);
+      : readHistory();
     const [status, commits] = await Promise.all([statusRequest, historyRequest]);
     if (!current()) return;
     element('[data-slot="branch-name"]').textContent = status.branch;
@@ -1104,6 +1105,18 @@ export function mountWorkbench(
           log('output', `恢复 ${commit.oid.slice(0, 7)}，HEAD 与 index 保持不变`);
         });
       history.append(button);
+    }
+    if (project?.remote && commits.length && commits.length % 30 === 0) {
+      const more = document.createElement('button');
+      more.textContent = '加载更多提交';
+      more.onclick = () =>
+        action(async () => {
+          const page = await backend.history(id, commits.length / 30 + 1);
+          if (!more.isConnected || project?.id !== id || gitStatus?.head !== head) return;
+          if (!page.length) more.remove();
+          else renderCommitHistory(id, head, [...commits, ...page]);
+        });
+      history.append(more);
     }
   }
   function renderProjects(): void {
@@ -1160,6 +1173,12 @@ export function mountWorkbench(
       savedCommitMessages.set(id, saved?.commitMessage ?? '');
       if (saved) {
         if (saved.remoteWrites) session.restoreRemoteWrites(saved.remoteWrites);
+        if (next.remote) {
+          for (const path of new Set([...saved.tabs, ...Object.keys(saved.drafts ?? {})])) {
+            await session.ensureFile(path);
+            if (disposed || session.state.projectId !== id) return;
+          }
+        }
         const conflicts = session.restoreDrafts(saved.drafts ?? {});
         if (conflicts.length) log('output', `已恢复草稿，以下文件的已保存版本已变化：${conflicts.join('、')}`);
         session.restoreTabs(saved.tabs, saved.activePath, saved.previewTabs);
@@ -1499,7 +1518,7 @@ export function mountWorkbench(
       event.preventDefault();
       event.stopPropagation();
       const transfer = event.dataTransfer;
-      const decision = resolveTreeMove(Object.keys(session.state.files), dragPath, path);
+      const decision = resolveTreeMove(session.paths, dragPath, path);
       if (transfer) transfer.dropEffect = decision.kind === 'move' ? 'move' : 'none';
       applyTreeDropFeedback(decision, button.dataset['treePath'] ?? path);
       scheduleAutoExpand(decision, button, path);
@@ -1534,7 +1553,7 @@ export function mountWorkbench(
 
   /** 资源管理器当前可见的行（折叠状态与紧凑文件夹已应用）：渲染、键盘导航与新建落点共用。 */
   function visibleRows(): ExplorerRow[] {
-    return buildExplorerRows(Object.keys(session.state.files), { collapsed: collapsedFolders, compact: true });
+    return buildExplorerRows(session.paths, { collapsed: collapsedFolders, compact: true });
   }
 
   /**
@@ -1600,12 +1619,33 @@ export function mountWorkbench(
     return wrap;
   }
 
+  let fileRequest = 0;
+  function withFile(path: string, select: () => void): void {
+    const request = ++fileRequest;
+    const id = session.state.projectId;
+    if (Object.hasOwn(session.state.files, path)) return select();
+    void session
+      .ensureFile(path)
+      .then(() => {
+        if (
+          !disposed &&
+          request === fileRequest &&
+          session.state.projectId === id &&
+          Object.hasOwn(session.state.files, path)
+        )
+          select();
+      })
+      .catch(report);
+  }
+
   function previewFile(path: string): void {
-    const groupPaths = docking.getEditorGroupPaths();
-    const replacePreview = session.state.previewTabs.find(preview => groupPaths.includes(preview));
-    docking.ensureEditor(path);
-    session.select(path, { preview: true, replacePreview });
-    docking.selectEditor(path);
+    withFile(path, () => {
+      const groupPaths = docking.getEditorGroupPaths();
+      const replacePreview = session.state.previewTabs.find(preview => groupPaths.includes(preview));
+      docking.ensureEditor(path);
+      session.select(path, { preview: true, replacePreview });
+      docking.selectEditor(path);
+    });
   }
 
   /** 文件夹 / 文件行及其交互：文件夹点击折叠展开，文件点击打开（预览，不抢走树内焦点）。 */
@@ -1633,15 +1673,17 @@ export function mountWorkbench(
     };
     if (row.kind === 'file')
       button.ondblclick = () => {
-        session.select(row.key);
-        focusEditor(row.key);
+        withFile(row.key, () => {
+          session.select(row.key);
+          focusEditor(row.key);
+        });
       };
     return button;
   }
 
   /** 新建文件 / 文件夹的树内输入行，落在选中目录里；名称可含 / 一次建立多级目录。 */
   function newEntryRow(level: number, kind: 'file' | 'folder'): HTMLElement {
-    const files = Object.keys(session.state.files);
+    const files = session.paths;
     const parent = creatingParent;
     const finish = (): void => {
       creatingFile = false;
@@ -1683,7 +1725,7 @@ export function mountWorkbench(
   function renameRow(row: ExplorerRow): HTMLElement {
     const from = row.key;
     const directory = treePathParent(from);
-    const files = Object.keys(session.state.files);
+    const files = session.paths;
     return createExplorerInputRow({
       level: row.level,
       kind: row.kind,
@@ -1858,7 +1900,7 @@ export function mountWorkbench(
 
   /** 侧栏按钮与 F2 作用的对象：树中的文件选中项，没有则回落活动文件。 */
   function treeTargetPath(): string | null {
-    if (treeFocusPath && Object.hasOwn(session.state.files, treeFocusPath)) return treeFocusPath;
+    if (treeFocusPath && session.paths.includes(treeFocusPath)) return treeFocusPath;
     return null;
   }
 
@@ -2091,7 +2133,7 @@ export function mountWorkbench(
     if (!dragPath || !explorerTarget(event.target)) return;
     event.preventDefault();
     const transfer = event.dataTransfer;
-    const decision = resolveTreeMove(Object.keys(session.state.files), dragPath, null);
+    const decision = resolveTreeMove(session.paths, dragPath, null);
     if (transfer) transfer.dropEffect = decision.kind === 'move' ? 'move' : 'none';
     applyTreeDropFeedback(decision);
   });
@@ -2549,7 +2591,7 @@ export function mountWorkbench(
     if (session.state.projectId !== id) throw new Error('项目已切换，请重新选择文件');
     assertGitPath(file.name);
     if (Object.hasOwn(session.state.files, file.name)) throw new Error('项目中已有同名文件，请先重命名后再导入');
-    assertNoPathCollisions([...Object.keys(session.state.files), file.name]);
+    assertNoPathCollisions([...session.paths, file.name]);
     await session.applyExternalFiles({ [file.name]: decodeFileBytes(file.name, file.bytes) }, []);
     if (disposed || session.state.projectId !== id) return;
     session.select(file.name);
@@ -2953,15 +2995,17 @@ export function mountWorkbench(
   };
   root.addEventListener('click', click);
   const commands = createWorkbenchCommands(root, {
-    getFiles: () => Object.keys(session.state.files),
+    getFiles: () => session.paths,
     getRecentPaths: () => session.state.tabs,
     getActivePath: activeResource,
     openFile(path) {
-      treeFocusPath = path;
-      session.select(path);
-      docking.selectEditor(path);
-      closeNarrowSidebar();
-      focusEditor(path);
+      withFile(path, () => {
+        treeFocusPath = path;
+        session.select(path);
+        docking.selectEditor(path);
+        closeNarrowSidebar();
+        focusEditor(path);
+      });
     },
     onError: report,
     getCommands: () => {

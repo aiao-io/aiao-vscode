@@ -47,7 +47,8 @@ export interface GitHubApi {
     repo: string,
     ref: string,
     perPage?: number,
-    page?: number
+    page?: number,
+    singlePage?: boolean
   ): Promise<readonly GitHubCommitSummary[]>;
   getCommit(owner: string, repo: string, ref: string): Promise<GitHubCommitInfo>;
   createBlob(owner: string, repo: string, bytes: Uint8Array): Promise<string>;
@@ -283,7 +284,8 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
   async function paginate<T>(
     path: string,
     params: Record<string, string | number>,
-    parse: (item: unknown) => T
+    parse: (item: unknown) => T,
+    singlePage = false
   ): Promise<T[]> {
     const result: T[] = [];
     let next: string | null = `${apiBase}${path}?${query(params)}`;
@@ -293,6 +295,7 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
       const value = await readJson(response);
       if (!Array.isArray(value)) throw new GitHubApiError('invalid_response', 'GitHub API 分页响应不是数组');
       for (const item of value) result.push(parse(item));
+      if (singlePage) break;
       next = nextPage(response.headers.get('link'));
     }
     return result;
@@ -357,12 +360,15 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
     async getTreeFiles(owner: string, repo: string, treeSha: string): Promise<readonly GitHubTreeEntry[]> {
       const base = `${repoPath(owner, repo)}/git/trees`;
       const root = asRecord(await requestJson(`${base}/${treeSha}?recursive=1`, {}, true));
-      const rawTree = root['tree'];
+      // 递归响应被截断时，顶层也可能缺项。从非递归根树重新遍历，不能只补响应里出现过的目录。
+      const truncated = root['truncated'] === true;
+      const complete = truncated ? asRecord(await requestJson(base + '/' + treeSha, {}, true)) : root;
+      if (complete['truncated']) throw new GitHubApiError('resource_limit', '仓库根目录超出 GitHub 树接口上限');
+      const rawTree = complete['tree'];
       if (!Array.isArray(rawTree)) throw new GitHubApiError('invalid_response', '树响应缺少 tree');
       const entries = new Map<string, GitHubTreeEntry>();
       const subtrees: { path: string; sha: string }[] = [];
       const seenTrees = new Set<string>();
-      const truncated = root['truncated'] === true;
       const addBlob = (path: string, sha: string, mode: string): void => {
         const existing = entries.get(path);
         if (existing && existing.sha !== sha) {
@@ -384,6 +390,7 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
         if (seenTrees.has(treeKey)) continue;
         seenTrees.add(treeKey);
         const json = asRecord(await requestJson(`${base}/${subtree.sha}`, {}, true));
+        if (json['truncated']) throw new GitHubApiError('resource_limit', '子目录超出 GitHub 树接口上限');
         const raw = json['tree'];
         if (!Array.isArray(raw)) throw new GitHubApiError('invalid_response', '子树响应缺少 tree');
         for (const item of raw) {
@@ -418,12 +425,18 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
       repo: string,
       ref: string,
       perPage = 30,
-      page = 1
+      page = 1,
+      singlePage = false
     ): Promise<readonly GitHubCommitSummary[]> {
-      return paginate(`${repoPath(owner, repo)}/commits`, { sha: ref, per_page: perPage, page }, item => {
-        const json = asRecord(item);
-        return { oid: String(json['sha']), message: String(asRecord(json['commit'])['message'] ?? '') };
-      });
+      return paginate(
+        `${repoPath(owner, repo)}/commits`,
+        { sha: ref, per_page: perPage, page },
+        item => {
+          const json = asRecord(item);
+          return { oid: String(json['sha']), message: String(asRecord(json['commit'])['message'] ?? '') };
+        },
+        singlePage
+      );
     },
 
     async getCommit(owner: string, repo: string, ref: string): Promise<GitHubCommitInfo> {

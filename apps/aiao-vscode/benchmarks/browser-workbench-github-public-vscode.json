@@ -1,0 +1,41 @@
+{
+  "browser": "160.0.8195.19",
+  "checks": [
+    {
+      "name": "打开应用并等待 GitHub 服务就绪",
+      "milliseconds": 377
+    },
+    {
+      "name": "登出遗留会话，从干净状态开始",
+      "milliseconds": 20
+    },
+    {
+      "name": "欢迎视图打开 GitHub 仓库：粘贴 URL 直查并选分支",
+      "milliseconds": 2639
+    },
+    {
+      "name": "虚拟仓库打开：文件树与 SCM 分支与远端一致",
+      "milliseconds": 3724
+    },
+    {
+      "name": "项目以 GitHub 标识打开",
+      "milliseconds": 2
+    },
+    {
+      "name": "OAuth 配置状态检查",
+      "milliseconds": 8
+    }
+  ],
+  "format": "aiao.browser-workbench.github-auth",
+  "generatedAt": "2026-12-19T19:06:02.390Z",
+  "host": "vscode",
+  "login": null,
+  "oauth": {
+    "ready": false,
+    "message": "GitHub 登录配置接口未返回 JSON，请确认 Pages Functions 已部署"
+  },
+  "repository": "octocat/Hello-World",
+  "status": "passed",
+  "url": "http://127.0.0.1:4349",
+  "version": 1
+}
