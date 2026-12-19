@@ -1,0 +1,88 @@
+{
+  "diag": {
+    "browser": "160.0.8195.19",
+    "environment": {
+      "platform": "darwin",
+      "cpus": 10,
+      "model": "Apple M1 Max"
+    },
+    "startedAt": "2026-12-19T19:41:02.048Z",
+    "finishedAt": "2026-12-19T19:41:27.684Z",
+    "total": 1,
+    "passed": 0,
+    "loadRange": [6.93310546875, 6.93310546875],
+    "failures": [
+      {
+        "runtime": "webcontainer",
+        "template": "angular",
+        "round": 1,
+        "loadavg": 6.93310546875,
+        "errors": ["runToPageMs: 项目没有起来：项目已停止 (1)"],
+        "terminalTail": "127, reused 0, downloaded 72, added 0\nProgress: resolved 132, reused 0, downloaded 74, added 0\nProgress: resolved 139, reused 0, downloaded 76, added 0\nProgress: resolved 149, reused 0, downloaded 76, added 0\nProgress: resolved 155, reused 0, downloaded 83, added 0\nProgress: resolved 164, reused 0, downloaded 92, added 0\nProgress: resolved 166, reused 0, downloaded 93, added 0\nProgress: resolved 175, reused 0, downloaded 98, added 0\nProgress: resolved 179, reused 0, downloaded 100, added 0\nProgress: resolved 192, reused 0, downloaded 102, added 0\nProgress: resolved 194, reused 0, downloaded 105, added 0\nProgress: resolved 204, reused 0, downloaded 105, added 0\nProgress: resolved 212, reused 0, downloaded 113, added 0\nProgress: resolved 222, reused 0, downloaded 120, added 0\nProgress: resolved 231, reused 0, downloaded 128, added 0\nProgress: resolved 238, reused 0, downloaded 140, added 0\nProgress: resolved 244, reused 0, downloaded 143, added 0\nProgress: resolved 255, reused 0, downloaded 150, added 0\nProgress: resolved 263, reused 0, downloaded 150, added 0\nProgress: resolved 269, reused 0, downloaded 157, added 0\nProgress: resolved 281, reused 0, downloaded 159, added 0\nProgress: resolved 287, reused 0, downloaded 165, added 0\nProgress: resolved 299, reused 0, downloaded 169, added 0\nProgress: resolved 308, reused 0, downloaded 180, added 0\nProgress: resolved 313, reused 0, downloaded 188, added 0\nProgress: resolved 324, reused 0, downloaded 194, added 0\nProgress: resolved 328, reused 0, downloaded 202, added 0\nProgress: resolved 335, reused 0, downloaded 202, added 0\nProgress: resolved 339, reused 0, downloaded 204, added 0\nProgress: resolved 341, reused 0, downloaded 222, added 0\nProgress: resolved 342, reused 0, downloaded 225, added 0\nPackages: +226\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 342, reused 0, downloaded 225, added 0\nProgress: resolved 343, reused 0, downloaded 226, added 226, done\n\ndependencies:\n+ @angular/common 22.2.3 (22.3.4 is available)\n+ @angular/compiler 22.2.3 (22.3.4 is available)\n+ @angular/core 22.2.3 (22.3.4 is available)\n+ @angular/platform-browser 22.2.3 (22.3.4 is available)\n+ rxjs 7.8.2\n+ tslib 2.8.1 (2.9.1 is available)\n\ndevDependencies:\n+ @angular/build 22.2.4 (22.3.2 is available)\n+ @angular/cli 22.2.4 (22.3.2 is available)\n+ @angular/compiler-cli 22.2.3 (22.3.4 is available)\n+ typescript 6.0.3 (7.1.2 is available)\n\nDone in 15.4s\n\n~/project 15s\n❯ pnpm run startpnpm run start\n\n> browser-angular-project@0.0.0 start /home/project\n> node diagnostic.mjs serve\n\nversion v24.22.2\nTypeError: Cannot write private member #e to an object whose class did not declare it\n    at e.create (file:///home/project/node_modules/.pnpm/lru-cache@11.6.3/node_modules/lru-cache/dist/esm/node/index.min.js:16:863)\n    at new e (file:///home/project/node_modules/.pnpm/lru-cache@11.6.3/node_modules/lru-cache/dist/esm/node/index.min.js:16:3758)\n    at Object.eval (file:///home/project/node_modules/.pnpm/hosted-git-info@10.1.1/node_modules/hosted-git-info/lib/index.js#cjs:8:15)\n    at Object._0x6b3711 (https://nt2cxj86gvq892e05t2o147qoua9y5-dhdu.w-corp-staticblitz.com/blitz.9d3f0376.js:31:908541)\n    at Module._compile (https://nt2cxj86gvq892e05t2o147qoua9y5-dhdu.w-corp-staticblitz.com/builtins.538dbde9.js:173:20500)\n    at Module._extensions..js (https://nt2cxj86gvq892e05t2o147qoua9y5-dhdu.w-corp-staticblitz.com/builtins.538dbde9.js:173:21213)\n    at Module.load (https://nt2cxj86gvq892e05t2o147qoua9y5-dhdu.w-corp-staticblitz.com/builtins.538dbde9.js:173:18836)\n    at Module._load (https://nt2cxj86gvq892e05t2o147qoua9y5-dhdu.w-corp-staticblitz.com/builtins.538dbde9.js:173:16320)\n    at wrapModuleLoad (https://nt2cxj86gvq892e05t2o147qoua9y5-dhdu.w-corp-staticblitz.com/builtins.538dbde9.js:173:4254)\n    at Module.require (https://nt2cxj86gvq892e05t2o147qoua9y5-dhdu.w-corp-staticblitz.com/builtins.538dbde9.js:173:19017)\n ELIFECYCLE  Command failed with exit code 1.\n\n~/project 1s\n❯ "
+      }
+    ]
+  },
+  "retest": {
+    "browser": "160.0.8195.19",
+    "environment": {
+      "platform": "darwin",
+      "cpus": 10,
+      "model": "Apple M1 Max"
+    },
+    "startedAt": "2026-12-19T19:15:17.160Z",
+    "finishedAt": "2026-12-19T19:32:02.067Z",
+    "total": 48,
+    "passed": 42,
+    "loadRange": [11.03125, 54.90380859375],
+    "failures": [
+      {
+        "runtime": "webcontainer",
+        "template": "angular",
+        "round": 1,
+        "loadavg": 15.7626953125,
+        "errors": ["runToPageMs: 项目没有起来：项目已停止 (1)"],
+        "terminalTail": "86, reused 0, downloaded 162, added 0\nProgress: resolved 296, reused 0, downloaded 168, added 0\nProgress: resolved 305, reused 0, downloaded 176, added 0\nProgress: resolved 310, reused 0, downloaded 181, added 0\nProgress: resolved 316, reused 0, downloaded 190, added 0\nProgress: resolved 326, reused 0, downloaded 196, added 0\nProgress: resolved 332, reused 0, downloaded 203, added 0\nProgress: resolved 340, reused 0, downloaded 223, added 0\nProgress: resolved 341, reused 0, downloaded 223, added 0\nProgress: resolved 342, reused 0, downloaded 225, added 0\nPackages: +226\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 342, reused 0, downloaded 225, added 0\nProgress: resolved 343, reused 0, downloaded 226, added 226, done\n\ndependencies:\n+ @angular/common 22.2.3 (22.3.4 is available)\n+ @angular/compiler 22.2.3 (22.3.4 is available)\n+ @angular/core 22.2.3 (22.3.4 is available)\n+ @angular/platform-browser 22.2.3 (22.3.4 is available)\n+ rxjs 7.8.2\n+ tslib 2.8.1 (2.9.1 is available)\n\ndevDependencies:\n+ @angular/build 22.2.4 (22.3.2 is available)\n+ @angular/cli 22.2.4 (22.3.2 is available)\n+ @angular/compiler-cli 22.2.3 (22.3.4 is available)\n+ typescript 6.0.3 (7.1.2 is available)\n\nDone in 14.7s\n\n~/project 15s\n❯ pnpm run startpnpm run start\n\n> browser-angular-project@0.0.0 start /home/project\n> ng serve\n\nUnknown error: TypeError: Cannot write private member #e to an object whose class did not declare it\n ELIFECYCLE  Command failed.\n\n~/project 1s\n❯ "
+      },
+      {
+        "runtime": "nodepod",
+        "template": "angular",
+        "round": 1,
+        "loadavg": 16.76171875,
+        "errors": ["runToPageMs: 项目没有起来：项目已停止 (3)"],
+        "terminalTail": "rser/binding-wasm32-wasi/node_modules/@tybys/wasm-util@0.10.5...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/runtime@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime@1.2.7...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core/node_modules/@emnapi/wasi-threads@2.2.0...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/runtime@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core/node_modules/@emnapi/wasi-threads@2.2.0...\nInstalled 235 package(s)\nadded 235 packages in 8.5s\n\n> browser-angular-project@0.0.0 start\n> ng serve\n\nNode.js version v22.12.0 detected.\nThe Angular CLI requires a minimum Node.js version of v22.22.3 or v24.15.0 or v26.0.0.\n\nPlease update your Node.js version or visit https://nodejs.org/ for additional instructions.\n\n"
+      },
+      {
+        "runtime": "webcontainer",
+        "template": "angular",
+        "round": 2,
+        "loadavg": 13.166015625,
+        "errors": ["runToPageMs: 项目没有起来：项目已停止 (1)"],
+        "terminalTail": "81, reused 0, downloaded 159, added 0\nProgress: resolved 290, reused 0, downloaded 166, added 0\nProgress: resolved 295, reused 0, downloaded 167, added 0\nProgress: resolved 309, reused 0, downloaded 182, added 0\nProgress: resolved 312, reused 0, downloaded 185, added 0\nProgress: resolved 324, reused 0, downloaded 190, added 0\nProgress: resolved 327, reused 0, downloaded 201, added 0\nProgress: resolved 340, reused 0, downloaded 211, added 0\nProgress: resolved 340, reused 0, downloaded 223, added 0\nProgress: resolved 342, reused 0, downloaded 225, added 0\nPackages: +226\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 342, reused 0, downloaded 225, added 0\nProgress: resolved 343, reused 0, downloaded 226, added 226, done\n\ndependencies:\n+ @angular/common 22.2.3 (22.3.4 is available)\n+ @angular/compiler 22.2.3 (22.3.4 is available)\n+ @angular/core 22.2.3 (22.3.4 is available)\n+ @angular/platform-browser 22.2.3 (22.3.4 is available)\n+ rxjs 7.8.2\n+ tslib 2.8.1 (2.9.1 is available)\n\ndevDependencies:\n+ @angular/build 22.2.4 (22.3.2 is available)\n+ @angular/cli 22.2.4 (22.3.2 is available)\n+ @angular/compiler-cli 22.2.3 (22.3.4 is available)\n+ typescript 6.0.3 (7.1.2 is available)\n\nDone in 16.1s\n\n~/project 16s\n❯ pnpm run startpnpm run start\n\n> browser-angular-project@0.0.0 start /home/project\n> ng serve\n\nUnknown error: TypeError: Cannot write private member #e to an object whose class did not declare it\n ELIFECYCLE  Command failed.\n\n~/project 1s\n❯ "
+      },
+      {
+        "runtime": "nodepod",
+        "template": "angular",
+        "round": 2,
+        "loadavg": 18.3984375,
+        "errors": ["runToPageMs: 项目没有起来：项目已停止 (3)"],
+        "terminalTail": "rser/binding-wasm32-wasi/node_modules/@tybys/wasm-util@0.10.5...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/runtime@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime@1.2.7...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core/node_modules/@emnapi/wasi-threads@2.2.0...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/runtime@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core/node_modules/@emnapi/wasi-threads@2.2.0...\nInstalled 235 package(s)\nadded 235 packages in 8.3s\n\n> browser-angular-project@0.0.0 start\n> ng serve\n\nNode.js version v22.12.0 detected.\nThe Angular CLI requires a minimum Node.js version of v22.22.3 or v24.15.0 or v26.0.0.\n\nPlease update your Node.js version or visit https://nodejs.org/ for additional instructions.\n\n"
+      },
+      {
+        "runtime": "nodepod",
+        "template": "angular",
+        "round": 3,
+        "loadavg": 54.90380859375,
+        "errors": ["runToPageMs: 项目没有起来：项目已停止 (3)"],
+        "terminalTail": "rser/binding-wasm32-wasi/node_modules/@tybys/wasm-util@0.10.5...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/runtime@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime@1.2.7...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core/node_modules/@emnapi/wasi-threads@2.2.0...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/runtime@2.0.0-beta.3...\n  Fetching oxc-parser/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@oxc-parser/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime/node_modules/@emnapi/core/node_modules/@emnapi/wasi-threads@2.2.0...\nInstalled 235 package(s)\nadded 235 packages in 8.4s\n\n> browser-angular-project@0.0.0 start\n> ng serve\n\nNode.js version v22.12.0 detected.\nThe Angular CLI requires a minimum Node.js version of v22.22.3 or v24.15.0 or v26.0.0.\n\nPlease update your Node.js version or visit https://nodejs.org/ for additional instructions.\n\n"
+      },
+      {
+        "runtime": "webcontainer",
+        "template": "angular",
+        "round": 3,
+        "loadavg": 53.021484375,
+        "errors": ["runToPageMs: 项目没有起来：项目已停止 (1)"],
+        "terminalTail": "77, reused 0, downloaded 158, added 0\nProgress: resolved 290, reused 0, downloaded 165, added 0\nProgress: resolved 295, reused 0, downloaded 167, added 0\nProgress: resolved 308, reused 0, downloaded 181, added 0\nProgress: resolved 312, reused 0, downloaded 185, added 0\nProgress: resolved 325, reused 0, downloaded 196, added 0\nProgress: resolved 327, reused 0, downloaded 200, added 0\nProgress: resolved 334, reused 0, downloaded 201, added 0\nProgress: resolved 340, reused 0, downloaded 223, added 0\nProgress: resolved 341, reused 0, downloaded 224, added 0\nPackages: +226\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 341, reused 0, downloaded 224, added 0\nProgress: resolved 343, reused 0, downloaded 226, added 226, done\n\ndependencies:\n+ @angular/common 22.2.3 (22.3.4 is available)\n+ @angular/compiler 22.2.3 (22.3.4 is available)\n+ @angular/core 22.2.3 (22.3.4 is available)\n+ @angular/platform-browser 22.2.3 (22.3.4 is available)\n+ rxjs 7.8.2\n+ tslib 2.8.1 (2.9.1 is available)\n\ndevDependencies:\n+ @angular/build 22.2.4 (22.3.2 is available)\n+ @angular/cli 22.2.4 (22.3.2 is available)\n+ @angular/compiler-cli 22.2.3 (22.3.4 is available)\n+ typescript 6.0.3 (7.1.2 is available)\n\nDone in 14.7s\n\n~/project 15s\n❯ pnpm run startpnpm run start\n\n> browser-angular-project@0.0.0 start /home/project\n> ng serve\n\nUnknown error: TypeError: Cannot write private member #e to an object whose class did not declare it\n ELIFECYCLE  Command failed.\n\n~/project 1s\n❯ "
+      }
+    ]
+  }
+}

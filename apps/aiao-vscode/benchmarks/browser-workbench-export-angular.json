@@ -1,0 +1,17 @@
+{
+  "browser": "160.0.8195.19",
+  "generatedAt": "2026-12-19T19:54:58.270Z",
+  "node": "v26.12.0",
+  "pnpm": "12.16.1",
+  "templates": [
+    {
+      "template": "angular",
+      "status": "passed",
+      "lockSHA256": "1ac33e4ea4d4e0210071c40ee7dfe12dbecfe1e6e9a53f3a407909554afaa5ac",
+      "packageSHA256": "0f56cf3a45b57bd2078b8cbb77e98fe48ec34e014209bd56064ed759f98ae53e",
+      "installMs": 7148,
+      "buildMs": 5734,
+      "browserInteraction": "Count: 1"
+    }
+  ]
+}
