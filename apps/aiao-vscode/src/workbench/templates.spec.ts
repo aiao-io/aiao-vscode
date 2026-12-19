@@ -13,6 +13,13 @@ describe('前端模板', () => {
 });
 
 describe('Angular 模板', () => {
+  it('WebContainer 的 pnpm 8 忽略 v9 锁时也使用已验证的 hosted-git-info 依赖', async () => {
+    const { angularTemplate } = await import('./templates-angular.js');
+    const manifest = JSON.parse(angularTemplate.files['package.json']);
+    const version = manifest.pnpm?.overrides?.['hosted-git-info>lru-cache'];
+    expect(version).toBe('11.5.3');
+    expect(angularTemplate.files['pnpm-lock.yaml']).toContain('lru-cache: ' + version);
+  });
   it('为 pnpm 11 显式声明不跑依赖构建脚本，否则 strictDepBuilds 让安装报 ERR_PNPM_IGNORED_BUILDS', async () => {
     const { angularTemplate } = await import('./templates-angular.js');
     const workspace = angularTemplate.files['pnpm-workspace.yaml'];

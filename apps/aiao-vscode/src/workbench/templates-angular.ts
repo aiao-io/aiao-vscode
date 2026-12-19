@@ -3,6 +3,8 @@ const angularPackage = {
   private: true,
   version: '0.0.0',
   type: 'module',
+  // WebContainer 的 pnpm 8 不采用 v9 锁文件。11.6.3 在 Angular CLI 加载 hosted-git-info 时抛出私有字段错误。
+  pnpm: { overrides: { 'hosted-git-info>lru-cache': '11.5.3' } },
   scripts: { start: 'ng serve', build: 'ng build' },
   dependencies: {
     '@angular/common': '22.2.3',
