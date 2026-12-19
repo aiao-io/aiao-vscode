@@ -1,15 +1,17 @@
 ---
 id: US-405
 title: 编辑器源码格式化
-status: In Review
+status: Done
 priority: Medium
 epic: epic-003-ui-developer-tools
 created: 2026-11-03
-updated: 2026-11-03
+updated: 2026-12-20
 tags: [code-editor, prettier, format, keyboard, aiao-vscode]
 ---
 
 # 用户故事：编辑器源码格式化
+
+[PR #17](https://github.com/aiao-io/aiao-vscode/pull/17) · [本轮验收记录](../plans/workbench-verification.md)
 
 ## 作为/我想要/以便
 
@@ -40,10 +42,10 @@ VS Code 的 Shift+Alt+F /「格式化文档」是高频编辑动作，缺了它�
 
 ## 验收标准
 
-1. 对 ts / tsx / js / jsx / json / css / html / vue / md / yaml / yml 任一打开文件按 Shift+Alt+F，编辑缓冲更新为 Prettier 输出，状态栏保持「未保存」，Ctrl / ⌘ + Z 恢复格式化前内容。
-2. 命令面板搜索「format」出现「文件: 格式化代码」且执行同一动作；对 svg / txt 或无扩展名文件执行只输出「没有可用格式化器」提示，不修改缓冲；二进制文件提示拒绝。
-3. 对已符合格式或为空的文件执行不产生任何写入与日志噪音。
-4. 含语法错误的文件执行后问题面板出现解析错误，缓冲保持原样。
-5. 生产构建的初始包不包含 Prettier；Prettier 与插件以惰性 chunk 在首次格式化时加载，离线重开（Service Worker 预热后）仍可格式化。
-6. 格式化结果与仓库 `.prettierrc` 基线一致（AC 例：`const  x={a:1,}` → `const x = { a: 1 };`）。
-7. 键盘验收与单测证据可复跑：`pnpm nx test aiao-vscode`（formatter / mount / commands 用例）、`pnpm nx run aiao-vscode:verify-commands`。
+1. ✅ 对 ts / tsx / js / jsx / json / css / html / vue / md / yaml / yml 任一打开文件按 Shift+Alt+F，编辑缓冲更新为 Prettier 输出，状态栏保持「未保存」，Ctrl / ⌘ + Z 恢复格式化前内容。
+2. ✅ 命令面板搜索「format」出现「文件: 格式化代码」且执行同一动作；对 svg / txt 或无扩展名文件执行只输出「没有可用格式化器」提示，不修改缓冲；二进制文件提示拒绝。
+3. ✅ 对已符合格式或为空的文件执行不产生任何写入与日志噪音。
+4. ✅ 含语法错误的文件执行后问题面板出现解析错误，缓冲保持原样。
+5. ✅ 生产构建的初始包不包含 Prettier；Prettier 与插件以惰性 chunk 在首次格式化时加载，离线重开（Service Worker 预热后）仍可格式化。
+6. ✅ 格式化结果与仓库 `.prettierrc` 基线一致（AC 例：`const  x={a:1,}` → `const x = { a: 1 };`）。
+7. ✅ 键盘验收与单测证据可复跑：`pnpm nx test aiao-vscode`（formatter / mount / commands 用例）、`pnpm nx run aiao-vscode:verify-commands`。
