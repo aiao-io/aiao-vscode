@@ -109,6 +109,42 @@ describe('GitHub virtual repository backend', () => {
     expect((await lazy.status(id)).entries).toHaveLength(1);
   });
 
+  it('按需打开符号链接时保留 Git 记录的链接路径，不用目标文件替换', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'src/main.ts': '../index.ts', 'index.ts': 'hello' }, { 'src/main.ts': '120000' });
+    api.getFileContents.mockResolvedValue(text('hello'));
+    const lazy = createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 });
+    expect((await lazy.open(id)).files).toEqual({ 'src/main.ts': '../index.ts' });
+    expect(api.getFileContents).not.toHaveBeenCalled();
+  });
+  it('超大入口文件不阻止打开仓库，点选时报告大小上限，避免下载超限内容', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'README.md': 'big', 'a.ts': 'ok' });
+    api.getTreeFiles.mockResolvedValue([
+      { path: 'README.md', size: 50000000, sha: 'big', mode: '100644' },
+      ...treeWith([{ path: 'a.ts' }])
+    ]);
+    api.getFileContents.mockResolvedValue(text('ok'));
+    const session = new WorkbenchSession(createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 }));
+    await session.open(id);
+    await expect(session.ensureFile('README.md')).rejects.toMatchObject({ code: 'resource_limit' });
+    expect(api.getFileContents).not.toHaveBeenCalled();
+    await session.ensureFile('a.ts');
+    expect(session.state.files).toEqual({ 'a.ts': 'ok' });
+  });
+  it('重登到其他账号时拒绝重试写入，保留原账号的暂存集', async () => {
+    let login = 'octo';
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'a.ts': 'base' });
+    const current = createGitHubBackend({ api: api as unknown as GitHubApi, account: async () => login });
+    const snapshot = await current.open(id);
+    await current.save(id, { 'a.ts': 'changed' }, snapshot.revision);
+    await current.stage(id, ['a.ts']);
+    login = 'different';
+    await expect(current.commit(id, 'change')).rejects.toThrow(/账号/);
+    expect(api.createTree).not.toHaveBeenCalled();
+    expect((await current.status(id)).entries[0].index).toBe('M');
+  });
   it('跨会话恢复已保存修改、删除和新增，保留旧基线，隔离账号，拒绝标签页过期写入', async () => {
     const id = 'github:octo/repo@main';
     remoteFiles({ 'a.ts': 'initial', 'deleted.ts': 'remove' });

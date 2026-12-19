@@ -39,6 +39,7 @@ export interface GitHubTreeEntry {
   readonly path: string;
   readonly sha: string;
   readonly mode: string;
+  readonly size?: number;
 }
 
 export interface GitHubCommitInfo {

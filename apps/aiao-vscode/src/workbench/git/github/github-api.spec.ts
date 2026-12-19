@@ -32,6 +32,16 @@ describe('GitHub API client', () => {
     return { url, init: init ?? {} };
   }
 
+  it('保留递归树和补全子树里文件的字节数', async () => {
+    const item = { path: 'file', type: 'blob', mode: '100644', sha: 'blob', size: 1234 };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ tree: [item] }));
+    expect(await api.getTreeFiles('octo', 'repo', 'root')).toMatchObject([{ path: 'file', size: 1234 }]);
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ tree: [], truncated: true }))
+      .mockResolvedValueOnce(jsonResponse({ tree: [{ type: 'tree', sha: 'sub', path: 'src' }] }))
+      .mockResolvedValueOnce(jsonResponse({ tree: [item] }));
+    expect(await api.getTreeFiles('octo', 'repo', 'root2')).toMatchObject([{ path: 'src/file', size: 1234 }]);
+  });
   it('sends required headers and Bearer token on every request', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ login: 'octo', avatar_url: 'https://a.example/a.png' }));
     const tokenApi = createGitHubApi({ getToken: async () => 'token-1', fetchFn: fetchMock });

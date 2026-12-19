@@ -35,6 +35,7 @@ interface ProjectState {
   readonly repo: string;
   readonly branch: string;
   readonly key: string;
+  readonly account: string;
   version: number;
   deferred: Map<string, GitHubTreeEntry>;
   headSha: string;
@@ -207,6 +208,8 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
     if (entries.length > GIT_WORKBENCH_LIMITS.files) {
       throw new GitWorkbenchError('resource_limit', `项目文件数超过工作台上限（${GIT_WORKBENCH_LIMITS.files}）`);
     }
+    const oversized = entries.find(entry => (entry.size ?? 0) > maxFileBytes);
+    if (oversized) throw new GitWorkbenchError('resource_limit', '文件超过工作台上限：' + oversized.path);
     const files = new Map<string, Uint8Array>();
     const queue = [...entries];
     let totalBytes = 0;
@@ -246,11 +249,18 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
   }
 
   async function readFile(owner: string, repo: string, headSha: string, entry: GitHubTreeEntry): Promise<FileValue> {
+    if ((entry.size ?? 0) > maxFileBytes)
+      throw new GitWorkbenchError('resource_limit', '文件超过工作台上限：' + entry.path);
     let bytes: Uint8Array;
     try {
-      bytes = await api.getFileContents(owner, repo, entry.path, headSha);
+      // Contents 可能跟随符号链接，Git 树里实际存储的是链接本身。
+      bytes =
+        entry.mode === '120000' ?
+          await api.getBlobContents(owner, repo, entry.sha)
+        : await api.getFileContents(owner, repo, entry.path, headSha);
     } catch (cause) {
-      if (!(cause instanceof GitHubApiError) || cause.code !== 'invalid_response') throw cause;
+      if (entry.mode === '120000' || !(cause instanceof GitHubApiError) || cause.code !== 'invalid_response')
+        throw cause;
       bytes = await api.getBlobContents(owner, repo, entry.sha);
     }
     if (bytes.length > maxFileBytes) throw new GitWorkbenchError('resource_limit', '文件超过工作台上限：' + entry.path);
@@ -268,10 +278,13 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
     const saved = new Map<string, FileValue>();
     const modes = new Map(entries.map(entry => [entry.path, entry.mode]));
     const deferred = new Map<string, GitHubTreeEntry>();
-    if (options.eagerLimit !== undefined && entries.length > options.eagerLimit) {
+    if (
+      options.eagerLimit !== undefined &&
+      (entries.length > options.eagerLimit || entries.some(item => (item.size ?? 0) > maxFileBytes))
+    ) {
       const entry =
         entries.find(e => /^(src\/)?(main|App)\./.test(e.path)) ?? entries.find(e => /^readme\.md$/i.test(e.path));
-      if (entry) required.add(entry.path);
+      if (entry && (entry.size ?? 0) <= maxFileBytes) required.add(entry.path);
       for (const item of entries) {
         if (required.has(item.path)) saved.set(item.path, await readFile(owner, repo, headSha, item));
         else deferred.set(item.path, item);
@@ -315,7 +328,8 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
     async open(projectId: string): Promise<WorkbenchSnapshot> {
       const { owner, repo, branch } = parseProjectId(projectId);
       try {
-        const key = JSON.stringify([(await options.account?.()) ?? '', projectId]);
+        const account = (await options.account?.()) ?? '';
+        const key = JSON.stringify([account, projectId]);
         const latest = await api.getBranchSha(owner, repo, branch);
         const local = await options.store?.read(key);
         const headSha = local?.changes.size ? local.head : latest;
@@ -329,6 +343,7 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
         if (local?.changes.size) validateBuffer(buffer, remote.deferred);
         const project: ProjectState = {
           key,
+          account,
           version: local?.version ?? 0,
           owner,
           repo,
@@ -575,6 +590,13 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
 
     async commit(projectId: string, message: string): Promise<string> {
       const project = state(projectId);
+      async function checkAccount(): Promise<void> {
+        if (!project.account || !options.account) return;
+        const login = await options.account();
+        if (!login) throw new GitWorkbenchError('auth_required', GITHUB_SESSION_EXPIRED_MESSAGE);
+        if (login !== project.account)
+          throw new GitWorkbenchError('revision_conflict', 'GitHub 账号已切换，请用打开仓库时的账号提交');
+      }
       const committed = new Map(project.staged);
       const baseline = new Map(project.saved);
       const modes = new Map(project.modes);
@@ -594,6 +616,7 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
           if (typeof staged === 'string' && encodeFileBytes(staged).byteLength <= INLINE_TREE_CONTENT_BYTES) {
             items.push({ path, mode, content: staged });
           } else {
+            await checkAccount();
             items.push({ path, mode, sha: await api.createBlob(project.owner, project.repo, encodeFileBytes(staged)) });
           }
         }
@@ -602,8 +625,11 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
         }
         // 与 git index 一致，树条目按路径排序
         items.sort((left, right) => left.path.localeCompare(right.path));
+        await checkAccount();
         const newTree = await api.createTree(project.owner, project.repo, baseTree, items);
+        await checkAccount();
         const newSha = await api.createCommit(project.owner, project.repo, message, newTree, [parent]);
+        await checkAccount();
         await api.updateRef(project.owner, project.repo, `heads/${project.branch}`, newSha, false);
         for (const [path, staged] of committed) {
           if (staged === null) project.saved.delete(path);

@@ -1398,8 +1398,11 @@ export function mountWorkbench(
     const { projectId, revision, files, dirty } = session.state;
     if (dirty) throw new Error('请先保存所有文件再发布');
     if (!(await reauthenticateGitHub()) || disposed || session.state.projectId !== projectId) return;
-    const choice = await requestPublish(root, project.name, Object.keys(files));
+    const owner = githubSession?.login;
+    if (!owner) throw new Error('请先登录 GitHub');
+    const choice = await requestPublish(root, project.name, Object.keys(files), owner);
     if (disposed || !choice) return;
+    if (githubSession?.login !== owner) throw new Error('GitHub 账号已变化，请重新确认发布');
     if (session.state.projectId !== projectId || session.state.revision !== revision || session.state.dirty)
       throw new Error('项目内容已经变化，请重新确认发布');
     const target = await publishProject(api, choice, files);

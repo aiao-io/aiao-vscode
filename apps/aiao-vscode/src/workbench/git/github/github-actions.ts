@@ -7,6 +7,7 @@ import type { GitHubRemoteTarget } from './github-picker.js';
 import type { GitHubRepo } from './github-types.js';
 
 interface PublishOptions {
+  readonly owner: string;
   readonly name: string;
   readonly isPrivate: boolean;
 }
@@ -105,7 +106,12 @@ export async function requestBranch(
   return selected.name;
 }
 
-export function requestPublish(host: HTMLElement, initial: string, paths: string[]): Promise<PublishOptions | null> {
+export function requestPublish(
+  host: HTMLElement,
+  initial: string,
+  paths: string[],
+  owner: string
+): Promise<PublishOptions | null> {
   const name = document.createElement('input');
   name.value = initial;
   name.required = true;
@@ -121,10 +127,19 @@ export function requestPublish(host: HTMLElement, initial: string, paths: string
   const list = document.createElement('pre');
   list.textContent = paths.join('\n');
   details.append(summary, list);
-  return request(host, '发布到 GitHub', '创建并上传', [field('新仓库名称', name), details, visibilityLabel], () => ({
-    name: name.value.trim(),
-    isPrivate: !visibility.checked
-  }));
+  const account = document.createElement('p');
+  account.textContent = '目标账号：' + owner;
+  return request(
+    host,
+    '发布到 GitHub',
+    '创建并上传',
+    [account, field('新仓库名称', name), details, visibilityLabel],
+    () => ({
+      owner,
+      name: name.value.trim(),
+      isPrivate: !visibility.checked
+    })
+  );
 }
 
 /** 新仓库必须先有分支才能写 Git refs。保留 GitHub 自动生成的根提交，仅用项目快照构造下一棵完整树。 */
@@ -151,7 +166,9 @@ export async function publishProject(
   try {
     const [owner, repo] = fullName.split('/');
     if (!owner || !repo || repo !== options.name) throw new Error('创建的仓库名称与预期不符');
-    const { defaultBranch: branch, isPrivate } = await api.getRepository(owner, repo);
+    if (owner !== options.owner) throw new Error('创建仓库的账号与确认时不符，已停止上传');
+    const { defaultBranch: branch, isPrivate, owner: actualOwner } = await api.getRepository(owner, repo);
+    if (actualOwner !== owner) throw new Error('仓库所属账号已变化，已停止上传');
     if (isPrivate !== options.isPrivate) throw new Error('仓库可见性与预期不符，已停止上传');
     const head = await api.getBranchSha(owner, repo, branch);
     const commit = await api.getCommit(owner, repo, head);

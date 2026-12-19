@@ -376,19 +376,19 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
       const entries = new Map<string, GitHubTreeEntry>();
       const subtrees: { path: string; sha: string }[] = [];
       const seenTrees = new Set<string>();
-      const addBlob = (path: string, sha: string, mode: string): void => {
+      const addBlob = (path: string, sha: string, mode: string, size: unknown): void => {
         const existing = entries.get(path);
         if (existing && existing.sha !== sha) {
           throw new GitHubApiError('invalid_response', `树响应包含重复路径：${path}`);
         }
-        entries.set(path, existing ?? { path, sha, mode });
+        entries.set(path, existing ?? { path, sha, mode, ...(typeof size === 'number' ? { size } : {}) });
       };
       for (const item of rawTree) {
         const json = asRecord(item);
         if (json['type'] === 'tree' && typeof json['sha'] === 'string') {
           if (truncated) subtrees.push({ path: String(json['path']), sha: json['sha'] });
         } else if (json['type'] === 'blob' && typeof json['sha'] === 'string') {
-          addBlob(String(json['path']), json['sha'], String(json['mode'] ?? '100644'));
+          addBlob(String(json['path']), json['sha'], String(json['mode'] ?? '100644'), json['size']);
         }
       }
       while (subtrees.length) {
@@ -406,7 +406,7 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
           if (child['type'] === 'tree' && typeof child['sha'] === 'string') {
             subtrees.push({ path: childPath, sha: child['sha'] });
           } else if (child['type'] === 'blob' && typeof child['sha'] === 'string') {
-            addBlob(childPath, child['sha'], String(child['mode'] ?? '100644'));
+            addBlob(childPath, child['sha'], String(child['mode'] ?? '100644'), child['size']);
           }
         }
       }
