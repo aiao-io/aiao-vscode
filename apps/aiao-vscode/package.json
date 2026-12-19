@@ -63,7 +63,7 @@
     "jsdom": "~22.1.0",
     "playwright": "^1.66.0",
     "typescript": "6.0.3",
-    "vitest": "4.1.11",
+    "vitest": "5.1.2",
     "wasm-git": "0.0.17"
   }
 }
