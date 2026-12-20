@@ -206,9 +206,12 @@ describe('GitHub authentication', () => {
   it('refreshes the session from storage for cross-tab logins', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ login: 'octo' }));
     await auth.loginWithPat('ghp_abc');
+    const seen: (string | null)[] = [];
+    auth.subscribe(session => seen.push(session?.login ?? null));
     await store.save({ token: 'ghp_new', login: 'other', avatarUrl: null, provider: 'pat', createdAt: Date.now() });
     await expect(auth.refresh()).resolves.toMatchObject({ login: 'other', token: 'ghp_new' });
     await store.clear();
     await expect(auth.refresh()).resolves.toBeNull();
+    expect(seen).toEqual(['octo', 'other', null]);
   });
 });

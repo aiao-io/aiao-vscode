@@ -1156,6 +1156,7 @@ describe('VS Code 风格工作台', () => {
     await click(host, '[data-welcome-action="open-folder"]');
     await vi.waitFor(() => expect(host.querySelector('.wb-log-error')).not.toBeNull());
     expect(host.querySelector('.wb-log-error')?.textContent).toContain('不支持打开文件夹');
+    expect(host.querySelector('[data-action="panel"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(backend.create).not.toHaveBeenCalled();
   });
 

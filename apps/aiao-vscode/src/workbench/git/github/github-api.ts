@@ -47,14 +47,16 @@ export interface GitHubApi {
     repo: string,
     ref: string,
     perPage?: number,
-    page?: number
+    page?: number,
+    singlePage?: boolean
   ): Promise<readonly GitHubCommitSummary[]>;
   getCommit(owner: string, repo: string, ref: string): Promise<GitHubCommitInfo>;
   createBlob(owner: string, repo: string, bytes: Uint8Array): Promise<string>;
   createTree(owner: string, repo: string, baseTree: string | null, items: readonly GitHubTreeItem[]): Promise<string>;
   createCommit(owner: string, repo: string, message: string, tree: string, parents: readonly string[]): Promise<string>;
   updateRef(owner: string, repo: string, ref: string, sha: string, force?: boolean): Promise<void>;
-  createRepository(name: string, isPrivate: boolean): Promise<GitHubRepoSummary>;
+  createBranch(owner: string, repo: string, branch: string, sha: string): Promise<void>;
+  createRepository(name: string, isPrivate: boolean, initialize?: boolean): Promise<GitHubRepoSummary>;
   getZipball(owner: string, repo: string, ref: string, maxBytes?: number): Promise<Uint8Array>;
   quota(): GitHubQuota;
   clearCache(): void;
@@ -225,6 +227,8 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
     } catch (cause) {
       throw new GitHubApiError('network_failed', '无法连接 GitHub API', undefined, { cause });
     }
+    if (init.redirect === 'manual' && response.type === 'opaqueredirect')
+      throw new GitHubApiError('archive_redirect', '归档地址在 GitHub API 之外');
     trackQuota(response);
     if (!response.ok && !(cacheable && response.status === 304)) {
       if (response.status === 401 && options.onUnauthorized) {
@@ -282,16 +286,23 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
   async function paginate<T>(
     path: string,
     params: Record<string, string | number>,
-    parse: (item: unknown) => T
+    parse: (item: unknown) => T,
+    singlePage = false
   ): Promise<T[]> {
     const result: T[] = [];
+    const seen = new Set<string>();
     let next: string | null = `${apiBase}${path}?${query(params)}`;
     while (next) {
+      if (!URL.canParse(next) || new URL(next).origin !== new URL(apiBase).origin || seen.has(next)) {
+        throw new GitHubApiError('invalid_response', 'GitHub API 分页地址无效');
+      }
+      seen.add(next);
       const { response } = await requestRaw(next);
       if (response.status === 204) break;
       const value = await readJson(response);
       if (!Array.isArray(value)) throw new GitHubApiError('invalid_response', 'GitHub API 分页响应不是数组');
       for (const item of value) result.push(parse(item));
+      if (singlePage) break;
       next = nextPage(response.headers.get('link'));
     }
     return result;
@@ -356,25 +367,28 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
     async getTreeFiles(owner: string, repo: string, treeSha: string): Promise<readonly GitHubTreeEntry[]> {
       const base = `${repoPath(owner, repo)}/git/trees`;
       const root = asRecord(await requestJson(`${base}/${treeSha}?recursive=1`, {}, true));
-      const rawTree = root['tree'];
+      // 递归响应被截断时，顶层也可能缺项。从非递归根树重新遍历，不能只补响应里出现过的目录。
+      const truncated = root['truncated'] === true;
+      const complete = truncated ? asRecord(await requestJson(base + '/' + treeSha, {}, true)) : root;
+      if (complete['truncated']) throw new GitHubApiError('resource_limit', '仓库根目录超出 GitHub 树接口上限');
+      const rawTree = complete['tree'];
       if (!Array.isArray(rawTree)) throw new GitHubApiError('invalid_response', '树响应缺少 tree');
       const entries = new Map<string, GitHubTreeEntry>();
       const subtrees: { path: string; sha: string }[] = [];
       const seenTrees = new Set<string>();
-      const truncated = root['truncated'] === true;
-      const addBlob = (path: string, sha: string, mode: string): void => {
+      const addBlob = (path: string, sha: string, mode: string, size: unknown): void => {
         const existing = entries.get(path);
         if (existing && existing.sha !== sha) {
           throw new GitHubApiError('invalid_response', `树响应包含重复路径：${path}`);
         }
-        entries.set(path, existing ?? { path, sha, mode });
+        entries.set(path, existing ?? { path, sha, mode, ...(typeof size === 'number' ? { size } : {}) });
       };
       for (const item of rawTree) {
         const json = asRecord(item);
         if (json['type'] === 'tree' && typeof json['sha'] === 'string') {
           if (truncated) subtrees.push({ path: String(json['path']), sha: json['sha'] });
         } else if (json['type'] === 'blob' && typeof json['sha'] === 'string') {
-          addBlob(String(json['path']), json['sha'], String(json['mode'] ?? '100644'));
+          addBlob(String(json['path']), json['sha'], String(json['mode'] ?? '100644'), json['size']);
         }
       }
       while (subtrees.length) {
@@ -383,6 +397,7 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
         if (seenTrees.has(treeKey)) continue;
         seenTrees.add(treeKey);
         const json = asRecord(await requestJson(`${base}/${subtree.sha}`, {}, true));
+        if (json['truncated']) throw new GitHubApiError('resource_limit', '子目录超出 GitHub 树接口上限');
         const raw = json['tree'];
         if (!Array.isArray(raw)) throw new GitHubApiError('invalid_response', '子树响应缺少 tree');
         for (const item of raw) {
@@ -391,7 +406,7 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
           if (child['type'] === 'tree' && typeof child['sha'] === 'string') {
             subtrees.push({ path: childPath, sha: child['sha'] });
           } else if (child['type'] === 'blob' && typeof child['sha'] === 'string') {
-            addBlob(childPath, child['sha'], String(child['mode'] ?? '100644'));
+            addBlob(childPath, child['sha'], String(child['mode'] ?? '100644'), child['size']);
           }
         }
       }
@@ -417,12 +432,18 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
       repo: string,
       ref: string,
       perPage = 30,
-      page = 1
+      page = 1,
+      singlePage = false
     ): Promise<readonly GitHubCommitSummary[]> {
-      return paginate(`${repoPath(owner, repo)}/commits`, { sha: ref, per_page: perPage, page }, item => {
-        const json = asRecord(item);
-        return { oid: String(json['sha']), message: String(asRecord(json['commit'])['message'] ?? '') };
-      });
+      return paginate(
+        `${repoPath(owner, repo)}/commits`,
+        { sha: ref, per_page: perPage, page },
+        item => {
+          const json = asRecord(item);
+          return { oid: String(json['sha']), message: String(asRecord(json['commit'])['message'] ?? '') };
+        },
+        singlePage
+      );
     },
 
     async getCommit(owner: string, repo: string, ref: string): Promise<GitHubCommitInfo> {
@@ -459,11 +480,12 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
         await requestJson(`${repoPath(owner, repo)}/git/trees`, {
           method: 'POST',
           body: JSON.stringify({
-            base_tree: baseTree,
+            base_tree: baseTree ?? undefined,
             tree: items.map(item => {
-              if (item.sha === null) return { path: item.path, sha: null };
+              if (item.sha === null) return { path: item.path, type: 'blob', sha: null };
               return {
                 path: item.path,
+                type: 'blob',
                 mode: item.mode ?? '100644',
                 ...(item.content !== undefined ? { content: item.content } : { sha: item.sha })
               };
@@ -502,9 +524,19 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
       });
     },
 
-    async createRepository(name: string, isPrivate: boolean): Promise<GitHubRepoSummary> {
+    async createBranch(owner: string, repo: string, branch: string, sha: string): Promise<void> {
+      await requestJson(`${repoPath(owner, repo)}/git/refs`, {
+        method: 'POST',
+        body: JSON.stringify({ ref: `refs/heads/${branch}`, sha })
+      });
+    },
+
+    async createRepository(name: string, isPrivate: boolean, initialize = false): Promise<GitHubRepoSummary> {
       const json = asRecord(
-        await requestJson('/user/repos', { method: 'POST', body: JSON.stringify({ name, private: isPrivate }) })
+        await requestJson('/user/repos', {
+          method: 'POST',
+          body: JSON.stringify({ name, private: isPrivate, auto_init: initialize || undefined })
+        })
       );
       return parseRepoSummary(json);
     },
@@ -516,7 +548,10 @@ export function createGitHubApi(options: GitHubApiOptions): GitHubApi {
       maxBytes = Number.POSITIVE_INFINITY
     ): Promise<Uint8Array> {
       const url = `${apiBase}${repoPath(owner, repo)}/zipball/${encodeURIComponent(ref)}`;
-      const { response } = await requestRaw(url, { headers: { Accept: 'application/vnd.github+raw' } });
+      const { response } = await requestRaw(url, {
+        redirect: 'manual',
+        headers: { Accept: 'application/vnd.github+raw' }
+      });
       return readResponseBytes(response, maxBytes);
     },
 

@@ -23,6 +23,7 @@ import { formatWorkbenchSource } from './formatter.js';
 import { createGitBackend } from './git-backend.js';
 import { decodeFileBytes, encodeFileBytes } from './git/file-encoding.js';
 import { assertGitPath, assertNoPathCollisions } from './git/git-paths.js';
+import { publishProject, requestBranch, requestPublish } from './git/github/github-actions.js';
 import type { GitHubApi } from './git/github/github-api.js';
 import { GitHubApiError } from './git/github/github-api.js';
 import type { GitHubAuth } from './git/github/github-auth.js';
@@ -1055,14 +1056,15 @@ export function mountWorkbench(
     const current = () => !disposed && project?.id === id && request === gitRefresh;
     const statusRequest = backend.status(id);
     // 回显改变工作树而不改变提交；只复用已经显示且与当前 HEAD 绑定的历史。
+    const readHistory = () => (project?.remote ? backend.history(id, 1) : backend.history(id));
     const historyRequest =
       reuseRenderedHistory ?
         statusRequest.then(status =>
           !current() || (renderedHistory?.projectId === id && renderedHistory.head === status.head) ?
             undefined
-          : backend.history(id)
+          : readHistory()
         )
-      : backend.history(id);
+      : readHistory();
     const [status, commits] = await Promise.all([statusRequest, historyRequest]);
     if (!current()) return;
     element('[data-slot="branch-name"]').textContent = status.branch;
@@ -1103,6 +1105,18 @@ export function mountWorkbench(
           log('output', `恢复 ${commit.oid.slice(0, 7)}，HEAD 与 index 保持不变`);
         });
       history.append(button);
+    }
+    if (project?.remote && commits.length && commits.length % 30 === 0) {
+      const more = document.createElement('button');
+      more.textContent = '加载更多提交';
+      more.onclick = () =>
+        action(async () => {
+          const page = await backend.history(id, commits.length / 30 + 1);
+          if (!more.isConnected || project?.id !== id || gitStatus?.head !== head) return;
+          if (!page.length) more.remove();
+          else renderCommitHistory(id, head, [...commits, ...page]);
+        });
+      history.append(more);
     }
   }
   function renderProjects(): void {
@@ -1159,6 +1173,12 @@ export function mountWorkbench(
       savedCommitMessages.set(id, saved?.commitMessage ?? '');
       if (saved) {
         if (saved.remoteWrites) session.restoreRemoteWrites(saved.remoteWrites);
+        if (next.remote) {
+          for (const path of new Set([...saved.tabs, ...Object.keys(saved.drafts ?? {})])) {
+            await session.ensureFile(path);
+            if (disposed || session.state.projectId !== id) return;
+          }
+        }
         const conflicts = session.restoreDrafts(saved.drafts ?? {});
         if (conflicts.length) log('output', `已恢复草稿，以下文件的已保存版本已变化：${conflicts.join('、')}`);
         session.restoreTabs(saved.tabs, saved.activePath, saved.previewTabs);
@@ -1293,6 +1313,15 @@ export function mountWorkbench(
 
   /** 打开本地文件夹：目录选择器读取后登记为受控模板项目并打开，取消选择静默。 */
   async function openFolder(): Promise<void> {
+    try {
+      await importFolder();
+    } catch (cause) {
+      if (!disposed && !(cause instanceof DOMException && cause.name === 'AbortError')) docking.showTool('problems');
+      throw cause;
+    }
+  }
+
+  async function importFolder(): Promise<void> {
     requireIndependentProject();
     if (options.embedded) {
       const imported = await requestFolderProject(root, lifetime.signal);
@@ -1334,15 +1363,72 @@ export function mountWorkbench(
   async function openGitHubRepository(): Promise<void> {
     requireIndependentProject();
     if (!options.githubApi) throw new Error('GitHub 能力未启用');
-    const target = await requestGitHubRepository(root, options.githubApi, {
+    const api = options.githubApi;
+    const target = await requestGitHubRepository(root, api, {
+      chooseBranch: repo => requestBranch(root, api, repo, !!githubSession),
       onLogin: options.githubAuth ? () => void openGitHubLogin() : undefined
     });
     if (disposed || !target) return;
+    await openRemote(target);
+  }
+  async function openRemote(target: { owner: string; repo: string; branch: string }): Promise<void> {
     const info = githubProjectInfo(target.owner, target.repo, target.branch);
     await catalog.put(info);
     projects = [...projects.filter(item => item.id !== info.id), info];
     await openProject(info.id);
-    log('output', `已打开 ${info.name}`);
+    if (session.state.projectId === info.id) log('output', `已打开 ${info.name}（${target.branch}）`);
+  }
+
+  async function switchGitHubBranch(): Promise<void> {
+    requireIndependentProject();
+    const api = options.githubApi;
+    const remote = project?.remote;
+    if (!api || !remote) return;
+    const repo = await api.getRepository(remote.owner, remote.repo);
+    if (disposed || project?.remote !== remote) return;
+    const branch = await requestBranch(root, api, repo, !!githubSession, remote.branch);
+    if (disposed || !branch || project?.remote !== remote || branch === remote.branch) return;
+    await openRemote({ ...remote, branch });
+  }
+
+  async function publishGitHub(): Promise<void> {
+    requireIndependentProject();
+    const api = options.githubApi;
+    if (!api || !project || project.remote) return;
+    const { projectId, revision, files, dirty } = session.state;
+    if (dirty) throw new Error('请先保存所有文件再发布');
+    if (!(await reauthenticateGitHub()) || disposed || session.state.projectId !== projectId) return;
+    const owner = githubSession?.login;
+    if (!owner) throw new Error('请先登录 GitHub');
+    const choice = await requestPublish(root, project.name, Object.keys(files), owner);
+    if (disposed || !choice) return;
+    if (githubSession?.login !== owner) throw new Error('GitHub 账号已变化，请重新确认发布');
+    if (session.state.projectId !== projectId || session.state.revision !== revision || session.state.dirty)
+      throw new Error('项目内容已经变化，请重新确认发布');
+    const target = await publishProject(api, choice, files);
+    const info = githubProjectInfo(target.owner, target.repo, target.branch);
+    await catalog.put(info);
+    projects = [info, ...projects.filter(item => item.id !== info.id)];
+    log('output', `已发布到 GitHub：${info.name}（${target.branch}）。当前仍为本地项目，可从最近项目打开远程仓库。`);
+  }
+
+  function githubMenus(busy: boolean): MenuEntry[] {
+    if (!options.githubApi) return [];
+    const items: MenuEntry[] = [
+      { label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: busy }
+    ];
+    if (project && !options.desktopProject) {
+      if (project.remote)
+        items.push({
+          label: '切换或新建 GitHub 分支…',
+          id: 'github-branch',
+          action: switchGitHubBranch,
+          disabled: busy
+        });
+      else if (options.githubAuth)
+        items.push({ label: '发布到 GitHub…', id: 'github-publish', action: publishGitHub, disabled: busy });
+    }
+    return items;
   }
 
   /** 应用拖放反馈：目标行整行高亮（VS Code 的 drop-target），根区落点冒泡到最后一行。 */
@@ -1444,7 +1530,7 @@ export function mountWorkbench(
       event.preventDefault();
       event.stopPropagation();
       const transfer = event.dataTransfer;
-      const decision = resolveTreeMove(Object.keys(session.state.files), dragPath, path);
+      const decision = resolveTreeMove(session.paths, dragPath, path);
       if (transfer) transfer.dropEffect = decision.kind === 'move' ? 'move' : 'none';
       applyTreeDropFeedback(decision, button.dataset['treePath'] ?? path);
       scheduleAutoExpand(decision, button, path);
@@ -1479,7 +1565,7 @@ export function mountWorkbench(
 
   /** 资源管理器当前可见的行（折叠状态与紧凑文件夹已应用）：渲染、键盘导航与新建落点共用。 */
   function visibleRows(): ExplorerRow[] {
-    return buildExplorerRows(Object.keys(session.state.files), { collapsed: collapsedFolders, compact: true });
+    return buildExplorerRows(session.paths, { collapsed: collapsedFolders, compact: true });
   }
 
   /**
@@ -1545,12 +1631,33 @@ export function mountWorkbench(
     return wrap;
   }
 
+  let fileRequest = 0;
+  function withFile(path: string, select: () => void): void {
+    const request = ++fileRequest;
+    const id = session.state.projectId;
+    if (Object.hasOwn(session.state.files, path)) return select();
+    void session
+      .ensureFile(path)
+      .then(() => {
+        if (
+          !disposed &&
+          request === fileRequest &&
+          session.state.projectId === id &&
+          Object.hasOwn(session.state.files, path)
+        )
+          select();
+      })
+      .catch(report);
+  }
+
   function previewFile(path: string): void {
-    const groupPaths = docking.getEditorGroupPaths();
-    const replacePreview = session.state.previewTabs.find(preview => groupPaths.includes(preview));
-    docking.ensureEditor(path);
-    session.select(path, { preview: true, replacePreview });
-    docking.selectEditor(path);
+    withFile(path, () => {
+      const groupPaths = docking.getEditorGroupPaths();
+      const replacePreview = session.state.previewTabs.find(preview => groupPaths.includes(preview));
+      docking.ensureEditor(path);
+      session.select(path, { preview: true, replacePreview });
+      docking.selectEditor(path);
+    });
   }
 
   /** 文件夹 / 文件行及其交互：文件夹点击折叠展开，文件点击打开（预览，不抢走树内焦点）。 */
@@ -1578,15 +1685,17 @@ export function mountWorkbench(
     };
     if (row.kind === 'file')
       button.ondblclick = () => {
-        session.select(row.key);
-        focusEditor(row.key);
+        withFile(row.key, () => {
+          session.select(row.key);
+          focusEditor(row.key);
+        });
       };
     return button;
   }
 
   /** 新建文件 / 文件夹的树内输入行，落在选中目录里；名称可含 / 一次建立多级目录。 */
   function newEntryRow(level: number, kind: 'file' | 'folder'): HTMLElement {
-    const files = Object.keys(session.state.files);
+    const files = session.paths;
     const parent = creatingParent;
     const finish = (): void => {
       creatingFile = false;
@@ -1628,7 +1737,7 @@ export function mountWorkbench(
   function renameRow(row: ExplorerRow): HTMLElement {
     const from = row.key;
     const directory = treePathParent(from);
-    const files = Object.keys(session.state.files);
+    const files = session.paths;
     return createExplorerInputRow({
       level: row.level,
       kind: row.kind,
@@ -1803,7 +1912,7 @@ export function mountWorkbench(
 
   /** 侧栏按钮与 F2 作用的对象：树中的文件选中项，没有则回落活动文件。 */
   function treeTargetPath(): string | null {
-    if (treeFocusPath && Object.hasOwn(session.state.files, treeFocusPath)) return treeFocusPath;
+    if (treeFocusPath && session.paths.includes(treeFocusPath)) return treeFocusPath;
     return null;
   }
 
@@ -2036,7 +2145,7 @@ export function mountWorkbench(
     if (!dragPath || !explorerTarget(event.target)) return;
     event.preventDefault();
     const transfer = event.dataTransfer;
-    const decision = resolveTreeMove(Object.keys(session.state.files), dragPath, null);
+    const decision = resolveTreeMove(session.paths, dragPath, null);
     if (transfer) transfer.dropEffect = decision.kind === 'move' ? 'move' : 'none';
     applyTreeDropFeedback(decision);
   });
@@ -2454,7 +2563,7 @@ export function mountWorkbench(
     link.download = archive.name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(blob), 1000);
-    log('output', '已导出源码、暂存区与 Git 历史');
+    log('output', project?.remote ? '已导出 GitHub 分支的已提交源码' : '已导出源码、暂存区与 Git 历史');
   }
   async function importArchive(name: string, bytes: Uint8Array): Promise<void> {
     requireIndependentProject();
@@ -2494,7 +2603,7 @@ export function mountWorkbench(
     if (session.state.projectId !== id) throw new Error('项目已切换，请重新选择文件');
     assertGitPath(file.name);
     if (Object.hasOwn(session.state.files, file.name)) throw new Error('项目中已有同名文件，请先重命名后再导入');
-    assertNoPathCollisions([...Object.keys(session.state.files), file.name]);
+    assertNoPathCollisions([...session.paths, file.name]);
     await session.applyExternalFiles({ [file.name]: decodeFileBytes(file.name, file.bytes) }, []);
     if (disposed || session.state.projectId !== id) return;
     session.select(file.name);
@@ -2601,9 +2710,7 @@ export function mountWorkbench(
         action: openFolder,
         disabled: switchBusy || (!options.embedded && !('showDirectoryPicker' in window))
       },
-      ...(options.githubApi ?
-        [{ label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: switchBusy }]
-      : []),
+      ...githubMenus(switchBusy),
       { label: '导入项目', id: 'import', action: importProject, disabled: switchBusy },
       { label: '导出项目', id: 'export', action: exportProject, disabled: !editable },
       ...desktopFileMenus(busy),
@@ -2650,9 +2757,7 @@ export function mountWorkbench(
         action: openFolder,
         disabled: busy || (!options.embedded && !('showDirectoryPicker' in window))
       },
-      ...(options.githubApi ?
-        [{ label: '从 GitHub 打开仓库…', id: 'open-github', action: openGitHubRepository, disabled: busy }]
-      : []),
+      ...githubMenus(busy),
       { label: '新建项目', id: 'new-project', action: newProject, disabled: busy },
       { label: '导入项目', id: 'import', action: importProject, disabled: busy },
       ...desktopFileMenus(busy)
@@ -2902,15 +3007,17 @@ export function mountWorkbench(
   };
   root.addEventListener('click', click);
   const commands = createWorkbenchCommands(root, {
-    getFiles: () => Object.keys(session.state.files),
+    getFiles: () => session.paths,
     getRecentPaths: () => session.state.tabs,
     getActivePath: activeResource,
     openFile(path) {
-      treeFocusPath = path;
-      session.select(path);
-      docking.selectEditor(path);
-      closeNarrowSidebar();
-      focusEditor(path);
+      withFile(path, () => {
+        treeFocusPath = path;
+        session.select(path);
+        docking.selectEditor(path);
+        closeNarrowSidebar();
+        focusEditor(path);
+      });
     },
     onError: report,
     getCommands: () => {

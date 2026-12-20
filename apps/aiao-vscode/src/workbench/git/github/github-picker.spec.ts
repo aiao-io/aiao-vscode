@@ -30,6 +30,7 @@ function makeApi(): { [K in keyof GitHubApi]: ReturnType<typeof vi.fn> } {
     createTree: vi.fn(),
     createCommit: vi.fn(),
     updateRef: vi.fn(),
+    createBranch: vi.fn(),
     createRepository: vi.fn(),
     getZipball: vi.fn(),
     quota: vi.fn(),

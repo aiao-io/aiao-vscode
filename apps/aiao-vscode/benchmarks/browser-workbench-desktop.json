@@ -1,0 +1,67 @@
+{
+  "desktopCommit": "3dc6bc9d669c595095197b5b58dda748dae0481b",
+  "e2e-aiao-code-files": {
+    "realBuildAndIsolation": true,
+    "folderCopy": true,
+    "fileCopiesKeepBytesAndDrafts": true,
+    "cancellationAndDuplicate": true,
+    "projectArchiveRoundTrip": true,
+    "invalidAndOversizeRejected": true,
+    "standaloneFlowsPreserved": true,
+    "closeCancelsPanel": true,
+    "terminalFolderRoundTrip": true,
+    "terminalRepositoryRoundTrip": true,
+    "embeddedLoginBoundary": true,
+    "deniedCapabilitiesVisible": true
+  },
+  "environment": {
+    "os": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64",
+    "cpu": "Apple M1 Max",
+    "node": "v26.12.0",
+    "headless": true,
+    "browser": "160.0.8195.19"
+  },
+  "gateway-overlay-host-test": {
+    "passed": 10,
+    "cases": [
+      "cladue continues a cancelled worktree turn while New starts with a separate context",
+      "cladue edits the selected worktree and GitHub Desktop pulls the pushed commit into Aiao Code",
+      "US-214 AC#17：Claude 克隆含未推送提交的工作树，只把未提交改动回显到本地",
+      "US-214 AC#9：远程未提交变更经宿主页回显进 Aiao Code 文件树与编辑器",
+      "US-214 AC#10：超过 512 KiB 的远程文件拒收并提示原因，不静默截断",
+      "US-214 AC#6：两端各改同一文件进入冲突态，裁决界面保留双方，裁决只改变本地注入结果",
+      "US-214 AC#14：手动 Pull 后才解除编辑器回显并保留无关本地草稿",
+      "未设置 AIAO_VSCODE_DIST 时明确报错，不退回本仓库里并不存在的 apps/aiao-vscode",
+      "AIAO_VSCODE_DIST 指向的目录要有 index.html",
+      "用例开头取路由处理器时就校验产物，不等到第一个请求"
+    ]
+  },
+  "sourceChanges": "M ../../gateway/browser/overlay-host/lan-echo.mjs",
+  "verify-aiao-code": {
+    "measuredAt": "2026-12-19T20:26:20.139Z",
+    "status": "passed",
+    "checks": {
+      "workbenchReady": true,
+      "crossOriginIsolated": true,
+      "terminalRuns": true,
+      "ownTitleBar": true,
+      "titleBarDragsWindow": true,
+      "maximizeButtonZooms": true,
+      "restoreKeepsWorkbench": true,
+      "reopenKeepsProject": true,
+      "noDesktopErrors": true
+    },
+    "timings": {
+      "firstReadyMs": 1146,
+      "terminalRunningMs": 3528,
+      "reopenReadyMs": 1516
+    },
+    "desktopErrors": [],
+    "appConsoleErrors": [],
+    "appPageErrors": []
+  },
+  "workbenchCommit": "eb72b7e36d407d45cdc517e1eedfcf8d2d910384",
+  "workbenchIndexSha256": "35f63b39ac79a8a841d7ffc42aaf8365c7c15b85792d1b4cc80fca800fb76836"
+}

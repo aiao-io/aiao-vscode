@@ -147,5 +147,6 @@ describe('GitHub OAuth bridge', () => {
     await expect(completeOAuthCallback(auth, 'code-1', PENDING.state)).rejects.toMatchObject({ code: 'auth_invalid' });
     expect(await loadPendingOAuth()).toBeNull();
     expect(localStorage.getItem(oauthDoneKey())).toBeNull();
+    expect(readOAuthFailure(localStorage.getItem(oauthFailedKey()))).toBe('oauth_failed');
   });
 });

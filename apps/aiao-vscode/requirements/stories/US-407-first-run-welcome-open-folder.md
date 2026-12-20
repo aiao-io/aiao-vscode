@@ -1,15 +1,17 @@
 ---
 id: US-407
 title: 首次进入欢迎视图：导入文件夹副本、最近项目与 Demo 初始化
-status: In Progress
+status: Done
 priority: Medium
 epic: epic-003-ui-developer-tools
 created: 2026-11-03
-updated: 2026-11-07
+updated: 2026-12-20
 tags: [aiao-vscode, welcome, explorer, file-system-access, first-run]
 ---
 
 # 用户故事：首次进入欢迎视图：导入文件夹副本、最近项目与 Demo 初始化
+
+[PR #17](https://github.com/aiao-io/aiao-vscode/pull/17) · [本轮验收记录](../plans/workbench-verification.md)
 
 ## 作为/我想要/以便
 
@@ -51,16 +53,16 @@ tags: [aiao-vscode, welcome, explorer, file-system-access, first-run]
 | 1   | 首次打开，项目目录为空                     | 等待工作台就绪                                      | 不调用后端 create、不打开任何项目；资源管理器显示欢迎视图（打开文件夹 / 最近区块隐藏 / 初始化 Demo 项目）；保存与运行禁用，新建项目可用 | ✅   |
 | 2   | 项目目录非空，重开工作台                   | 等待工作台就绪                                      | 最近项目有会话记录时恢复该项目；否则显示欢迎视图，最近区块按更新时间倒序列出项目                                                        | ✅   |
 | 3   | 欢迎视图显示，无项目打开                   | 点击「初始化 Demo 项目」，填写名称并选择模板        | 与「新建项目」使用相同弹窗及四种模板；提交后创建独立项目并打开源码与预览，取消不创建，已有旧 Demo 不复用                                | ✅   |
-| 4   | 欢迎视图显示，浏览器支持目录选择器         | 点击「导入文件夹（副本）」并在系统选择器中取消      | 无任何写入、无错误日志，停留欢迎视图                                                                                                    | ⚠️   |
-| 5   | 选择含合法 `workbench.project.json` 的目录 | 确认选择                                            | 按配置的模板与入口登记项目并打开；文本按 UTF-8 读入、二进制保持字节；`.git` / `node_modules` 跳过；文件数或总大小超限给出明确提示       | ⚠️   |
-| 6   | 选择不含 `workbench.project.json` 的目录   | 确认选择                                            | 按 vanilla 模板从入口候选（`src/main.ts` 等）推断入口，补写 `workbench.project.json` 后登记并打开                                       | ⚠️   |
+| 4   | 欢迎视图显示，浏览器支持目录选择器         | 点击「导入文件夹（副本）」并在系统选择器中取消      | 无任何写入、无错误日志，停留欢迎视图                                                                                                    | ✅   |
+| 5   | 选择含合法 `workbench.project.json` 的目录 | 确认选择                                            | 按配置的模板与入口登记项目并打开；文本按 UTF-8 读入、二进制保持字节；`.git` / `node_modules` 跳过；文件数或总大小超限给出明确提示       | ✅   |
+| 6   | 选择不含 `workbench.project.json` 的目录   | 确认选择                                            | 按 vanilla 模板从入口候选（`src/main.ts` 等）推断入口，补写 `workbench.project.json` 后登记并打开                                       | ✅   |
 | 7   | 欢迎视图显示，存在历史项目                 | 点击最近区块中的某个项目                            | 打开该项目并恢复其上次标签与活动文件，欢迎视图消失                                                                                      | ✅   |
 | 8   | 浏览器不支持 File System Access API        | 点击「导入文件夹（副本）」                          | 给出明确提示（能力缺失），不崩溃                                                                                                        | ✅   |
 | 9   | 内核与需求文档就绪                         | 跑 `pnpm nx test aiao-vscode` 与 lint / format 门禁 | 新增 welcome / folder-import 用例通过；原「空目录自动创建 Demo」用例替换为新行为断言；无新增 lint / format 告警                         | ✅   |
 
 状态符号：⬜ 未开始 / ⚠️ 进行中或有保留 / ✅ 通过
 
-AC#4～6 的目录选择器链路已由单测覆盖（打桩 `showDirectoryPicker`），真实系统选择器需手动验收一次；
+AC#4～6 已在 macOS 上用 Chrome 原生目录选择器复核，见[取消、配置、入口推断和超限记录](../plans/workbench-verification.md#系统目录选择器)。
 
 ## 2026-11-06 行为补充
 
@@ -68,7 +70,7 @@ AC#4～6 的目录选择器链路已由单测覆盖（打桩 `showDirectoryPicke
 - 导入入口改为「导入文件夹（副本）」，保存状态显示「已保存在此浏览器」。
 - 未保存文本草稿跨刷新恢复，并保持未保存状态；同步恢复日志覆盖异步数据库写入前的刷新窗口。
 - 单击打开同组预览标签，双击或编辑固定；编辑器偏好跨刷新保留。
-- 以下验收证据保留原执行日期；本次验证以最新测试输出为准，真实目录选择器仍需手动验收。
+- 以下验收证据保留原执行日期，原生选择器结果见上方记录。
 
 ## 2026-11-09 行为补充
 

@@ -3,13 +3,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, request } from 'playwright';
 import { expect } from 'playwright/test';
+import { verifyOptions } from './verify-options.mjs';
 
 const url = process.argv.find(value => value.startsWith('--url='))?.slice('--url='.length) ?? 'http://localhost:8788/';
 const origin = new URL(url).origin;
 const appUrl = new URL('/?workbench-verify=1', origin).href;
 const redirectUri = new URL('/redirect', origin).href;
 const requireServiceWorker = new URL(url).protocol === 'https:';
-const directory = resolve(import.meta.dirname, '../benchmarks');
+const { reportDirectory: directory } = verifyOptions();
 const reportPath = resolve(directory, 'browser-workbench-github-oauth-vscode.json');
 const report = {
   format: 'aiao.browser-workbench.github-oauth',
@@ -27,6 +28,7 @@ let proxy;
 let cleanupError;
 
 function redact(message) {
+  message = message.replace(/https:\/\/github\.com\/login\/oauth\/authorize[^\s]*/gi, '[authorization URL]');
   return [proxy?.username, proxy?.password]
     .filter(Boolean)
     .reduce((value, credential) => value.replaceAll(credential, '[redacted]'), message);
@@ -112,7 +114,7 @@ try {
     report.serviceWorkerRequired = requireServiceWorker;
   });
 
-  await step('点击账户登录，授权 URL 使用服务端 Client ID 与同源回调', async () => {
+  await step('截获授权导航，校验 Client ID、同源回调、权限范围、PKCE 和 nonce', async () => {
     await page.getByRole('button', { name: 'GitHub 帐户', exact: true }).click();
     const dialog = page.locator('dialog.wb-github-login');
     await expect(dialog).toBeVisible();
@@ -124,6 +126,12 @@ try {
     const authorization = new URL(popup.url());
     assert.equal(authorization.searchParams.get('client_id'), clientId, '授权 URL 的 Client ID 应与公开配置一致');
     assert.equal(authorization.searchParams.get('redirect_uri'), redirectUri, '授权回调应为同源 /redirect');
+    assert.equal(authorization.searchParams.get('scope'), 'repo workflow user:email read:user', '授权范围应固定');
+    assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256', '必须使用 PKCE S256');
+    assert.ok(/^[A-Za-z0-9_-]{43}$/.test(authorization.searchParams.get('code_challenge') ?? ''), '缺少 PKCE 质询');
+    const callback = new URL(authorization.searchParams.get('state'));
+    assert.ok(callback.origin === origin && callback.searchParams.has('nonce'), '回跳来源或 nonce 不符');
+    assert.ok(!authorization.searchParams.has('code_verifier'), '不得在授权 URL 中携带 PKCE 验证码');
     await popup.close();
   });
 

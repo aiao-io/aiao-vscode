@@ -87,6 +87,12 @@ ${workbenchScmStyle}
 .wb-status [data-slot=save-status]{overflow:hidden;text-overflow:ellipsis}
 .wb-welcome>div{flex-direction:column;align-items:center;gap:8px}
 .wb-welcome-mark>.codicon{font-size:80px}
+.wb-github-action form,.wb-github-action label{display:grid;gap:8px}
+.wb-github-action label:has(input[type=checkbox]){display:flex;align-items:center}
+.wb-github-action input[type=checkbox]{width:auto}
+.wb-github-action select{width:100%;padding:6px;background:var(--wb-input,#313131);color:inherit;border:1px solid var(--wb-border,#555)}
+.wb-github-action pre{overflow:auto;max-height:25vh}
+.wb-github-action summary{cursor:pointer}
 .wb-dialog{min-width:0;width:min(92vw,350px);padding:18px}
 .wb-dock-tab{min-width:80px;padding:0 6px 0 10px}
 .wb-dock-tab .wb-dock-tab-title{max-width:120px}}

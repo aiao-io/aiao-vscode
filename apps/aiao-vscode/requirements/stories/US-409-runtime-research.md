@@ -95,7 +95,7 @@
 
 Angular 的第二行是修复（vivari 安装时忽略锁文件、构建宿主时去掉预览 Service Worker 的 `/@fs/` 放行规则）后单独跑的[报告](../../benchmarks/browser-workbench-runtimes-vivari-angular.json)：3 轮全部通过，同机同浏览器，负载 7.5～9.4（高于上面三行的 4.7～6.8，数字偏保守）；开发服务器就绪列是 `ng serve` 自己报的「bundle generation complete」。上面 vanilla / react / vue 三行是读锁文件时的结果：忽略锁文件后冷装从约 3 秒变成约 7.5～8.5 秒（宿主页实测，见阶段 B 验证），这三行没有重跑。
 
-同机同浏览器的 WebContainer 基线（约 2.5 小时前跑，[报告](../../benchmarks/browser-workbench-runtimes.json)）：运行到服务页 13.6 / 15.3 / 15.6 秒、停止后再运行 3.7 / 4.2 / 4.7 秒、运行期下载 42 / 53 / 51 MB、进程树 RSS 4.5 / 4.1 / 3.6 GB；改动生效两者相当（0.1～0.2 秒）。vivari 运行到服务页与停止后再运行都快约 40%，运行期下载不到一半，RSS 低 0.7～1.8 GB；但两轮不同时段，网络波动见上文测量口径，阶段 E 交替复测。页面级内存（`measureUserAgentSpecificMemory`）把同站宿主 iframe 与 Worker 的共享内存也算进来（每格约 7.8～8.9 GB），跨运行时不可比，以 RSS 为准。
+同机同浏览器的 WebContainer 基线（约 2.5 小时前跑，[报告](../../benchmarks/browser-workbench-runtimes-baseline.json)）：运行到服务页 13.6 / 15.3 / 15.6 秒、停止后再运行 3.7 / 4.2 / 4.7 秒、运行期下载 42 / 53 / 51 MB、进程树 RSS 4.5 / 4.1 / 3.6 GB；改动生效两者相当（0.1～0.2 秒）。vivari 运行到服务页与停止后再运行都快约 40%，运行期下载不到一半，RSS 低 0.7～1.8 GB；但两轮不同时段，网络波动见上文测量口径，阶段 E 交替复测。页面级内存（`measureUserAgentSpecificMemory`）把同站宿主 iframe 与 Worker 的共享内存也算进来（每格约 7.8～8.9 GB），跨运行时不可比，以 RSS 为准。
 
 接入时实测到的约束（上游文档没写或与文档不符）：
 
