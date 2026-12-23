@@ -3,7 +3,7 @@ name: CI
 # 覆盖面（能在 CI 跑的都在这里）：
 #   （PR 标题与提交说明的检查在单独的 pr-title.yml。这里故意不监听 pull_request 的 edited：改标题时重跑本 workflow、
 #    跳过重 job，会给同一个 SHA 生成一份新的 gate 结果，可能把之前红的 gate 盖成绿的。）
-#   main：Nx 项目图、第三方 action 钉 SHA（scripts/audit/workflow-action-pins.mjs）、需求文档链接（aiao-vscode:requirements-check）、
+#   main：Nx 项目图、第三方 action 钉 SHA（scripts/audit/workflow-action-pins.mjs）、需求文档的链接、故事与派生视图（aiao-vscode:requirements-check）、
 #         format / lint / typecheck / coverage（vitest 的 jsdom 与 node 两档单测，带覆盖率，任一项低于 80% 即失败）/ build，
 #         部署链路的离线校验 deploy-test、verify-functions、verify-pages-routing（wrangler pages dev 起本地 Pages），
 #         以及 scripts-test（verify-* 公共参数、webview 补丁、需求门禁、commit-lint、action 钉 SHA、gate 覆盖、

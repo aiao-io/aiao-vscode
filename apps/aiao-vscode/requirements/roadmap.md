@@ -13,7 +13,7 @@
 
 ## 合入与发布复核
 
-- 合入前检查最新提交的格式、类型、测试、构建、开发服务与正式构建验收，以及 PR 评审意见。需求检查用 `pnpm nx run aiao-vscode:requirements-check`，另核对故事 YAML 与本目录派生视图。
+- 合入前检查最新提交的格式、类型、测试、构建、开发服务与正式构建验收，以及 PR 评审意见。需求检查用 `pnpm nx run aiao-vscode:requirements-check`，它也核对故事 YAML、状态概览与本路线图是否一致。
 - 生产发布另行安排。发布后在真实域名复核 COOP / COEP、Service Worker、离线与 OAuth 回调，再运行桌面端 `aiao-desktop-e2e:verify-aiao-code` 和 `aiao-desktop-e2e:e2e-aiao-code-files`。
 
 ## 边界备忘
