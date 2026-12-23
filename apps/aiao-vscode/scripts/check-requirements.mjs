@@ -41,10 +41,10 @@ export const PINNED_RXDB_COMMITS = [
 ];
 
 /**
- * 登记过的 aiao-io/aiao 固定提交：0.0.30 发布提交（tag v0.0.30，平台迁到 aiao-io/aiao 后的首发，`@aiao/rxdb*` 改名为 `@aiao/rx*`）。
+ * 登记过的 aiao-io/aiao 固定提交：0.0.31 发布提交（tag v0.0.31，与 package.json 里的 `@aiao/*` 版本一致）。
  * 两个仓库的提交互不通用：拿 rxdb 的 SHA 钉 aiao 的链接同样报「不在登记名单里」。
  */
-export const PINNED_AIAO_COMMITS = ['555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996'];
+export const PINNED_AIAO_COMMITS = ['595bb8c7383fca991c764b31726fa9299261c511'];
 
 /** 受检查的平台仓库（aiao-io 下）与各自的登记名单。 */
 const PINNED_BY_REPO = { rxdb: PINNED_RXDB_COMMITS, aiao: PINNED_AIAO_COMMITS };

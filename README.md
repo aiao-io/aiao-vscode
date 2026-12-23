@@ -21,7 +21,7 @@ pnpm nx run-many -t lint test build
 
 ## Status after the split
 
-- `@aiao/*` platform packages (developed in aiao-io/rxdb at the time of the split, now in [aiao-io/aiao](https://github.com/aiao-io/aiao)) are consumed from npm at `0.0.30`:
+- `@aiao/*` platform packages (developed in aiao-io/rxdb at the time of the split, now in [aiao-io/aiao](https://github.com/aiao-io/aiao)) are consumed from npm at `0.0.31`:
   `@aiao/rx`, `@aiao/rx-angular`, `@aiao/rx-devtools`, `@aiao/rx-adapter-sqlite-wasm`, `@aiao/code-editor`, `@aiao/code-editor-angular`, `@aiao/orbit`, plus `@aiao/rx-plugin-graph` and `@aiao/utils` (non-optional peers of `@aiao/rx-angular`, declared explicitly).
   `0.0.30` renamed the `@aiao/rxdb*` packages to `@aiao/rx*` and the public identifiers (`RxDB` → `AiaoRx`, `provideRxDB` → `provideAiaoRx`, `RxDBAdapterSqlite` → `AiaoRxAdapterSqlite`); the app's own `dbName` (`aiao-vscode`) and entity tables are unchanged, and the library upgrades its system tables on the first `connect()`.
 - The sqlite-wasm binaries copied by `aiao-vscode:build` come from the root `@subframe7536/sqlite-wasm` dependency (`node_modules/@subframe7536/sqlite-wasm/dist`).
