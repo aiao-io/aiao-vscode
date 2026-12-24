@@ -33,4 +33,4 @@
 
 ## 需求门禁
 
-`pnpm nx run aiao-vscode:requirements-check` 核对本目录与仓库根 `requirements/` 下 Markdown 的本地链接目标存在（模板按复制到的目录解析）；需求文档（含模板、frontmatter、代码块）里出现的每一处 `github.com/aiao-io/rxdb` 或 `raw.githubusercontent.com/aiao-io/rxdb` 都会被检查，不论写法、也不论 GitHub 是否把它渲染成链接：文件引用要钉登记过的 40 位提交 SHA，放行页面之外的写法一律报错（规则见 [CONVENTIONS.md](./CONVENTIONS.md)；CI 的 main job 也跑）。故事结构（YAML、AC 编号、依赖、派生视图数字）还没有自动校验，原因与人工核对方式见 [CONVENTIONS.md](CONVENTIONS.md#需求门禁)。
+`pnpm nx run aiao-vscode:requirements-check` 核对本目录与仓库根 `requirements/` 下 Markdown 的本地链接目标存在（模板按复制到的目录解析）；需求文档（含模板、frontmatter、代码块）里出现的每一处 `github.com/aiao-io/rxdb` 或 `raw.githubusercontent.com/aiao-io/rxdb` 都会被检查，不论写法、也不论 GitHub 是否把它渲染成链接：文件引用要钉登记过的 40 位提交 SHA，放行页面之外的写法一律报错（规则见 [CONVENTIONS.md](./CONVENTIONS.md)；CI 的 main job 也跑）。故事的 frontmatter、编号、AC 与状态，以及状态概览、路线图是否跟着故事走，同一条命令一起核对；故事之间的硬依赖仍人工核对。

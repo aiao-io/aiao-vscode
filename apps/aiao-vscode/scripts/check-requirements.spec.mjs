@@ -345,7 +345,7 @@ test('rxdb-test、rxdb.git、notgithub.com、github.community 不误扫', async 
 // 平台仓库从 aiao-io/rxdb 迁到 aiao-io/aiao（0.0.30 起）：新仓库的链接同样要钉登记过的 SHA，两边的名单互不通用。
 test('aiao-io/aiao 与 aiao-io/rxdb 一样检查，各用各的登记名单', async () => {
   const AIAO = 'https://github.com/aiao-io/aiao';
-  const RELEASE = '555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996';
+  const RELEASE = '595bb8c7383fca991c764b31726fa9299261c511';
   assert.deepEqual(PINNED_AIAO_COMMITS, [RELEASE]);
   const errors = await check([
     `[发布](${AIAO}/blob/${RELEASE}/website/docs/migration/package-rename.md) [根](${AIAO}) [PR](${AIAO}/pull/1)`,

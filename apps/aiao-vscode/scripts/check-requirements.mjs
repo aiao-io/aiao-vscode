@@ -1,7 +1,6 @@
-// 需求文档的最小门禁：通过 pnpm nx run aiao-vscode:requirements-check 运行。
+// 需求文档的门禁：通过 pnpm nx run aiao-vscode:requirements-check 运行。
 //
-// 本仓库的故事（US-404～US-413，从 aiao-io/rxdb 迁来时的编号）还没有改成 <APP>-US-XXX 的 frontmatter 结构，
-// 兄弟仓库那套完整的故事门禁（YAML、AC 编号、依赖、派生视图）套不上，这里只守两条能机械判定的规则：
+// 故事的 frontmatter、编号、AC 与派生视图由 check-stories.mjs 核对；本文件守两条链接规则：
 //   1. 相对链接（行内链接与引用式定义，代码里的不算）的目标必须存在（文件或目录；锚点不核对）；
 //   2. 需求文档（含模板、frontmatter、代码块）里出现的每一处平台仓库链接（github.com 或 raw.githubusercontent.com 上的
 //      aiao-io/rxdb，以及 0.0.30 起平台迁去的 aiao-io/aiao）都会被检查，不论写法、也不论 GitHub 是否把它渲染成链接：
@@ -27,6 +26,7 @@ import { decodeHTML } from 'entities';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkStories } from './check-stories.mjs';
 
 /** 需求根目录（相对仓库根）：应用需求与仓库级的调研 / review 模板。 */
 export const REQUIREMENT_ROOTS = ['apps/aiao-vscode/requirements', 'requirements'];
@@ -41,10 +41,10 @@ export const PINNED_RXDB_COMMITS = [
 ];
 
 /**
- * 登记过的 aiao-io/aiao 固定提交：0.0.30 发布提交（tag v0.0.30，平台迁到 aiao-io/aiao 后的首发，`@aiao/rxdb*` 改名为 `@aiao/rx*`）。
+ * 登记过的 aiao-io/aiao 固定提交：0.0.31 发布提交（tag v0.0.31，与 package.json 里的 `@aiao/*` 版本一致）。
  * 两个仓库的提交互不通用：拿 rxdb 的 SHA 钉 aiao 的链接同样报「不在登记名单里」。
  */
-export const PINNED_AIAO_COMMITS = ['555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996'];
+export const PINNED_AIAO_COMMITS = ['595bb8c7383fca991c764b31726fa9299261c511'];
 
 /** 受检查的平台仓库（aiao-io 下）与各自的登记名单。 */
 const PINNED_BY_REPO = { rxdb: PINNED_RXDB_COMMITS, aiao: PINNED_AIAO_COMMITS };
@@ -341,8 +341,12 @@ const safeDecode = text => {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = resolve(import.meta.dirname, '../../..');
-  const errors = await checkRequirementLinks(root, REQUIREMENT_ROOTS);
+  const storyErrors = await checkStories(join(root, REQUIREMENT_ROOTS[0]));
+  const errors = [
+    ...(await checkRequirementLinks(root, REQUIREMENT_ROOTS)),
+    ...storyErrors.map(error => `${REQUIREMENT_ROOTS[0]}/${error}`)
+  ];
   for (const error of errors) console.error(`❌ ${error}`);
   if (errors.length) process.exitCode = 1;
-  else console.log(`✅ 需求文档链接检查通过（${REQUIREMENT_ROOTS.join('、')}）`);
+  else console.log(`✅ 需求文档检查通过：链接（${REQUIREMENT_ROOTS.join('、')}）、故事与派生视图`);
 }
