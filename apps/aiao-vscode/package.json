@@ -61,9 +61,9 @@
     "fflate": "0.8.4",
     "happy-dom": "21.0.4",
     "jsdom": "~31.3.0",
-    "playwright": "^1.66.0",
+    "playwright": "^1.66.1",
     "typescript": "6.0.3",
-    "vitest": "4.1.11",
+    "vitest": "5.1.2",
     "wasm-git": "0.0.17"
   }
 }
