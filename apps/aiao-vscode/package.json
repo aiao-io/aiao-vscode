@@ -37,7 +37,7 @@
     "@codingame/monaco-vscode-storage-service-override": "39.0.3",
     "@codingame/monaco-vscode-theme-service-override": "39.0.3",
     "@codingame/monaco-vscode-views-service-override": "39.0.3",
-    "@r1ck404/nodepod": "1.11.2",
+    "@r1ck404/nodepod": "1.12.0",
     "@vivari/core": "1.4.0",
     "@webcontainer/api": "1.6.4",
     "@xterm/addon-fit": "0.11.0",
@@ -46,10 +46,10 @@
     "dockview-core": "8.11.1",
     "monaco-editor": "0.57.0",
     "ngxtension": "7.3.1",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "rxjs": "7.8.2",
     "vscode": "npm:@codingame/monaco-vscode-extension-api@39.0.3",
-    "vue": "3.5.47",
+    "vue": "3.5.48",
     "zone.js": "0.16.4"
   },
   "devDependencies": {
