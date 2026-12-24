@@ -45,6 +45,9 @@ updates:
       # @vivari/core 带补丁（patches/@vivari__core@1.4.0.patch），且 runtime-hosts 的 vendor 打包件按它的版本入库
       # （apps/aiao-vscode/vendor/vivari/<版本>/），升级见 apps/aiao-vscode/README.md 的说明，手工进行。
       - dependency-name: '@vivari/core'
+      # @subframe7536/sqlite-wasm 随 @aiao/* 一起升：@aiao/rx-adapter-sqlite-wasm 精确依赖同一个版本（0.0.31 是 1.3.1），
+      # 而应用从根依赖复制 wasm 文件；单独升根依赖，JS 与 wasm 就不配套。
+      - dependency-name: '@subframe7536/sqlite-wasm'
     groups:
       # @aiao/* 由 aiao-io/aiao（0.0.29 及之前在 aiao-io/rxdb）同批发版，彼此是精确版本的 peer，必须一起升。
       aiao:
