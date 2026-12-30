@@ -51,7 +51,7 @@ tags: [workbench, editor, encoding, desktop]
 验收证据：
 
 - AC 1～4、6：正式构建上的 `apps/aiao-vscode-e2e/src/workbench-suite.mjs` 的 `runTextFilesCase`，复验命令 `pnpm nx run aiao-vscode-e2e:e2e`；字节往返、换行与缩进的规则另有 `file-encoding.spec.ts`、`editor-text.spec.ts`、`editor-switcher.spec.ts`。
-- AC 5：`desktop-workspace.spec.ts` 覆盖本仓库这一侧。整条链路用本故事的正式构建、真实桌面与真实网关在本机跑通，见 [ADESK-US-224 的验收记录](https://github.com/aiao-io/aiao-desktop/blob/next-mica/requirements/plans/ADESK-US-224-evidence.md)。
+- AC 5：`desktop-workspace.spec.ts` 覆盖本仓库这一侧。整条链路用本故事的正式构建、真实桌面与真实网关在本机跑通，见 [ADESK-US-224 的验收记录](https://github.com/aiao-io/aiao-desktop/blob/main/requirements/plans/ADESK-US-224-evidence.md)。
 
 ## 技术笔记
 
@@ -72,4 +72,4 @@ tags: [workbench, editor, encoding, desktop]
 
 ## References
 
-- [ADESK-US-224 用 Aiao Code 打开远程文件夹开发](https://github.com/aiao-io/aiao-desktop/blob/next-mica/requirements/stories/application/ADESK-US-224-remote-folder-in-aiao-code.md)，它的 AC 16 依赖本故事
+- [ADESK-US-224 用 Aiao Code 打开远程文件夹开发](https://github.com/aiao-io/aiao-desktop/blob/main/requirements/stories/application/ADESK-US-224-remote-folder-in-aiao-code.md)，它的 AC 16 依赖本故事
