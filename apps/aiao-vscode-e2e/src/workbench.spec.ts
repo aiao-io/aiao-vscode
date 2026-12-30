@@ -175,6 +175,30 @@ test.describe('浏览器开发工作台：aiao-vscode 应用', () => {
   test('立即刷新恢复草稿，保存后清理未保存状态，偏好跨刷新保留', async ({ page }) => {
     await runRecoveryCase(page, expect);
   });
+  test('焦点在编辑器里时，快捷键仍打开源代码管理和问题面板', async ({ page }) => {
+    await page.goto('/');
+    const root = page.getByRole('region', { name: '浏览器开发工作台', exact: true });
+    await root.getByRole('button', { name: '初始化 Demo 项目', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '新建项目', exact: true });
+    await dialog.getByRole('button', { name: '创建项目', exact: true }).click();
+    const source = root.getByRole('textbox', { name: '项目源码', exact: true });
+    const refresh = root.locator('[data-action="refresh-tree"]').first();
+    const search = root.locator('.cm-search');
+    for (const modifier of ['Control', 'Meta']) {
+      /* 后台生成预览时不接受别的命令。 */
+      await expect(refresh).toBeEnabled({ timeout: 60000 });
+      await source.click();
+      await page.keyboard.press(`${modifier}+Shift+g`);
+      await expect(root.locator('.wb-scm-commit-form textarea')).toBeFocused();
+      await expect(search).toHaveCount(0);
+      await expect(refresh).toBeEnabled();
+      await page.keyboard.press(`${modifier}+Shift+e`);
+      await source.click();
+      await page.keyboard.press(`${modifier}+Shift+m`);
+      await expect(root.locator('[data-log="problems"]')).toBeVisible();
+      await expect(root.locator('.cm-panel-lint')).toHaveCount(0);
+    }
+  });
   test('预览标签按组替换，双击和编辑固定', async ({ page }) => {
     await runPreviewTabsCase(page, expect);
   });

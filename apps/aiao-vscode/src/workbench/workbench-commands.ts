@@ -146,6 +146,15 @@ function appendHighlighted(parent: HTMLElement, text: string, matches: readonly 
   parent.append(text.slice(cursor));
 }
 
+/** 按住 Mod+Shift 切换到对应视图的字母。 */
+const VIEW_SHORTCUTS: Readonly<Record<string, string>> = {
+  e: 'showExplorer',
+  f: 'showSearch',
+  g: 'showScm',
+  m: 'showProblems',
+  u: 'showOutput'
+};
+
 /** 提供 VS Code 风格的文件/命令浮层，并在编辑器处理按键后才路由全局快捷键。 */
 export function createWorkbenchCommands(root: HTMLElement, options: WorkbenchCommandsOptions): WorkbenchCommandsHandle {
   const owner = root.ownerDocument;
@@ -477,14 +486,7 @@ export function createWorkbenchCommands(root: HTMLElement, options: WorkbenchCom
       return invokeCommand('format');
     if (modifier && shortcut.shiftKey && key === 's') return invokeCommand('saveAll');
     if (modifier && shortcut.shiftKey) {
-      const viewShortcuts: Readonly<Record<string, string>> = {
-        e: 'showExplorer',
-        f: 'showSearch',
-        g: 'showScm',
-        m: 'showProblems',
-        u: 'showOutput'
-      };
-      const id = viewShortcuts[key];
+      const id = VIEW_SHORTCUTS[key];
       return id ? invokeCommand(id) : false;
     }
     if (!modifier || shortcut.shiftKey) return false;
@@ -502,7 +504,10 @@ export function createWorkbenchCommands(root: HTMLElement, options: WorkbenchCom
     const target = targetElement(event.target);
     if (!target) return;
     if (target.closest('[data-workbench-terminal]')) return;
-    if (target.closest('.monaco-editor') && route(event, target)) {
+    /* CodeMirror 把 Mod+Shift+G、Mod+Shift+M 用作查找上一个和诊断面板，切换视图的键要赶在它前面。 */
+    const switchesView =
+      modifier && event.shiftKey && !event.altKey && Object.hasOwn(VIEW_SHORTCUTS, event.key.toLowerCase());
+    if (target.closest(switchesView ? '.monaco-editor, .cm-editor' : '.monaco-editor') && route(event, target)) {
       event.preventDefault();
       event.stopPropagation();
       return;

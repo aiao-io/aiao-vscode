@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { lintKeymap } from '@codemirror/lint';
+import { searchKeymap } from '@codemirror/search';
+import { EditorView, keymap } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorkbenchCommands, type WorkbenchCommand } from './workbench-commands.js';
 
@@ -29,7 +32,11 @@ function fixture(recent: readonly string[] = []) {
     'split',
     'resetLayout',
     'openRecent',
-    'showSearch'
+    'showExplorer',
+    'showSearch',
+    'showScm',
+    'showProblems',
+    'showOutput'
   ];
   const runs = Object.fromEntries(ids.map(id => [id, vi.fn()]));
   const labels: Record<string, string> = {
@@ -47,7 +54,11 @@ function fixture(recent: readonly string[] = []) {
     split: '拆分编辑器',
     resetLayout: '重置工作台布局',
     openRecent: '文件：打开最近项目',
-    showSearch: '搜索：在文件中搜索'
+    showExplorer: '查看：显示资源管理器',
+    showSearch: '搜索：在文件中搜索',
+    showScm: '查看：源代码管理',
+    showProblems: '查看：问题',
+    showOutput: '查看：输出'
   };
   const commands: WorkbenchCommand[] = ids.map(id => ({
     id,
@@ -322,6 +333,35 @@ describe('VS Code 文件与命令快捷入口', () => {
     expect(runs['save']).not.toHaveBeenCalled();
     expect(key(editor, 'Enter', { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(runs['run']).not.toHaveBeenCalled();
+  });
+
+  it('焦点在 CodeMirror 里时，Mod+Shift+字母 仍切换视图，不会变成查找上一个或打开诊断面板', () => {
+    const { root, key, runs } = fixture();
+    const view = new EditorView({
+      doc: 'one',
+      parent: root,
+      extensions: keymap.of([...searchKeymap, ...lintKeymap])
+    });
+    disposals.push(() => view.destroy());
+    for (const [value, id] of [
+      ['E', 'showExplorer'],
+      ['F', 'showSearch'],
+      ['G', 'showScm'],
+      ['M', 'showProblems'],
+      ['U', 'showOutput']
+    ])
+      for (const init of [{ ctrlKey: true }, { metaKey: true }]) {
+        runs[id].mockClear();
+        /* CodeMirror 靠 keyCode 认出带 Shift 的字母。 */
+        const event = key(view.contentDOM, value, { shiftKey: true, keyCode: value.charCodeAt(0), ...init });
+        expect(event.defaultPrevented).toBe(true);
+        expect(runs[id], `${JSON.stringify(init)} ${value}`).toHaveBeenCalledOnce();
+      }
+    expect(view.dom.querySelector('.cm-panel')).toBeNull();
+    /* 编辑器自己的按键照旧。 */
+    key(view.contentDOM, 'f', { ctrlKey: true });
+    key(view.contentDOM, 'f', { metaKey: true });
+    expect(view.dom.querySelector('.cm-search')).not.toBeNull();
   });
 
   it('普通表单输入优先保留 F2、Mod+\\ 和提交 Mod+Enter，Mod+W 仍关闭当前标签', async () => {
