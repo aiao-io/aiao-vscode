@@ -5,6 +5,7 @@ import {
   runLayoutCase,
   runPreviewTabsCase,
   runRecoveryCase,
+  runTextFilesCase,
   runWorkbenchCase
 } from './workbench-suite.mjs';
 
@@ -171,6 +172,9 @@ test.describe('浏览器开发工作台：aiao-vscode 应用', () => {
   });
   test('CodeMirror 与 Monaco 切换，格式化撤销、保存与刷新恢复', async ({ page }) => {
     await runEditorSwitchCase(page, expect);
+  });
+  test('任意文本文件都能编辑：脚本、无扩展名、BOM 与 CRLF 原样保存，二进制不动', async ({ page }) => {
+    await runTextFilesCase(page, expect);
   });
   test('立即刷新恢复草稿，保存后清理未保存状态，偏好跨刷新保留', async ({ page }) => {
     await runRecoveryCase(page, expect);

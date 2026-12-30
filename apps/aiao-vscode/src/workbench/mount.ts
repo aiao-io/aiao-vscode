@@ -8,6 +8,7 @@ import {
 import { createCompiler, type WorkbenchCompiler } from './compiler-client.js';
 import { CompilationError, type WorkbenchDiagnostic } from './compiler/compiler-types.js';
 import type { WorkbenchDesktopFiles } from './desktop-files.js';
+import { editorIndentUnit } from './editor-text.js';
 import type { WorkbenchEditorCommand, WorkbenchEditorHandle, WorkbenchEditorMount } from './editor.js';
 import { createExtensionManagement, prepareMarkdownExtension } from './extensions/extension-management.js';
 import { mountMarkdownExtensionView } from './extensions/extension-view.js';
@@ -87,6 +88,7 @@ import {
   type ExplorerRowContext
 } from './workbench-explorer-view.js';
 import { createCodicon, createFileIcon, type CodiconName } from './workbench-icons.js';
+import { editorLanguageForFile, languageIdForFile } from './workbench-language.js';
 import { createWorkbenchLayout, workbenchElement } from './workbench-layout.js';
 import { attachWorkbenchLongPress } from './workbench-longpress.js';
 import { createWorkbenchNavigation } from './workbench-navigation.js';
@@ -162,35 +164,6 @@ type MenuEntry =
 
 const SEPARATOR = { separator: true } as const;
 
-const languages: Record<string, string> = {
-  ts: 'typescript',
-  tsx: 'tsx',
-  js: 'javascript',
-  jsx: 'jsx',
-  vue: 'vue',
-  css: 'css',
-  html: 'html',
-  json: 'json',
-  md: 'markdown',
-  svg: 'xml',
-  yaml: 'yaml',
-  yml: 'yaml'
-};
-const languageFor = (path: string): string => languages[path.split('.').at(-1) ?? ''] ?? 'plaintext';
-const languageLabels: Readonly<Record<string, string>> = {
-  typescript: 'TypeScript',
-  tsx: 'TypeScript React',
-  javascript: 'JavaScript',
-  jsx: 'JavaScript React',
-  vue: 'Vue',
-  css: 'CSS',
-  html: 'HTML',
-  json: 'JSON',
-  markdown: 'Markdown',
-  xml: 'XML',
-  yaml: 'YAML'
-};
-const languageLabel = (path: string): string => languageLabels[languageFor(path)] ?? languageFor(path);
 const messageFor = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 /** 布局落库的防抖间隔：拖动分隔条时不逐帧写目录。 */
 const LAYOUT_SAVE_DELAY_MS = 300;
@@ -225,7 +198,7 @@ export function mountWorkbench(
   const previewContent = element('.wb-preview-content');
   const previewVersion = element('.wb-preview-version');
   const tree = element('[data-slot="files"]');
-  const editors = new Map<string, { host: HTMLElement; handle: WorkbenchEditorHandle }>();
+  const editors = new Map<string, { host: HTMLElement; handle: WorkbenchEditorHandle; indentUnit: string }>();
   const diffs = new Map<
     string,
     {
@@ -475,7 +448,7 @@ export function mountWorkbench(
     },
     onSave: path => session.save([path]),
     async onWrite(path, bytes) {
-      const content = decodeFileBytes(path, bytes);
+      const content = decodeFileBytes(bytes);
       if (typeof content === 'string') {
         session.edit(path, content);
         await session.save([path]);
@@ -2045,12 +2018,33 @@ export function mountWorkbench(
     contextMenuEntries = build;
   }
 
-  /** 状态栏缩进选择器：应用到全部打开的编辑器（VS Code 的设置级行为）。 */
+  function renderIndent(): void {
+    const active = session.state.activePath;
+    const unit = (active && editors.get(active)?.indentUnit) || indentUnit;
+    element('[data-slot="indent"]').textContent = unit === '\t' ? '制表符' : `空格: ${unit.length}`;
+  }
+
+  /** 缩进偏好：应用到全部打开的编辑器（VS Code 的设置级行为）；用制表符缩进的文件不受影响。 */
   function applyIndentUnit(unit: string, persist = true): void {
     indentUnit = unit;
-    element('[data-slot="indent"]').textContent = `空格: ${unit.length}`;
-    for (const editor of editors.values()) editor.handle.setIndentUnit?.(unit);
+    for (const editor of editors.values()) {
+      if (editor.indentUnit === '\t') continue;
+      editor.indentUnit = unit;
+      editor.handle.setIndentUnit?.(unit);
+    }
+    renderIndent();
     if (persist) persistPreferences();
+  }
+
+  /** 状态栏缩进选择器：当前文件总是照选的来；选空格时也改偏好。制表符只作用于当前文件。 */
+  function pickIndentUnit(unit: string): void {
+    if (unit !== '\t') applyIndentUnit(unit);
+    const active = session.state.activePath;
+    const editor = active === null ? undefined : editors.get(active);
+    if (!editor) return;
+    editor.indentUnit = unit;
+    editor.handle.setIndentUnit?.(unit);
+    renderIndent();
   }
 
   root.addEventListener('keydown', event => {
@@ -2292,11 +2286,12 @@ export function mountWorkbench(
       let editor = editors.get(path);
       if (!editor) {
         parent.replaceChildren();
+        const unit = editorIndentUnit(value, languageIdForFile(path), indentUnit);
         const handle = mountEditor(parent, {
           value,
-          language: languageFor(path),
+          language: editorLanguageForFile(path).name,
           engine: editorEngine,
-          indentUnit,
+          indentUnit: unit,
           onChange: content => session.edit(path, content),
           onViewport: viewport => {
             if (session.state.activePath === path) markdownExtension.viewport(viewport);
@@ -2306,14 +2301,14 @@ export function mountWorkbench(
             if (session.state.activePath === path) markdownExtension.cursor(line, column);
           }
         });
-        editor = { host: parent, handle };
+        editor = { host: parent, handle, indentUnit: unit };
         editors.set(path, editor);
         handle.setDiagnostics?.(editorDiagnostics.get(path) ?? []);
         queueMicrotask(() => {
           if (!disposed) handle.layout?.();
         });
       }
-      editor.handle.update(value, languageFor(path));
+      editor.handle.update(value, editorLanguageForFile(path).name);
     }
     if (state.activePath !== selectedEditorPath) {
       selectedEditorPath = state.activePath;
@@ -2357,7 +2352,9 @@ export function mountWorkbench(
     if (viewport) markdownExtension.viewport(viewport);
     renderStatus();
     search.refresh(state.files);
-    element('[data-slot="language"]').textContent = state.activePath ? languageLabel(state.activePath) : '纯文本';
+    element('[data-slot="language"]').textContent =
+      state.activePath ? editorLanguageForFile(state.activePath).label : '纯文本';
+    renderIndent();
     renderActionState();
     persistState();
     const document = root.ownerDocument;
@@ -2604,7 +2601,7 @@ export function mountWorkbench(
     assertGitPath(file.name);
     if (Object.hasOwn(session.state.files, file.name)) throw new Error('项目中已有同名文件，请先重命名后再导入');
     assertNoPathCollisions([...session.paths, file.name]);
-    await session.applyExternalFiles({ [file.name]: decodeFileBytes(file.name, file.bytes) }, []);
+    await session.applyExternalFiles({ [file.name]: decodeFileBytes(file.bytes) }, []);
     if (disposed || session.state.projectId !== id) return;
     session.select(file.name);
     await refreshGit();
@@ -2810,9 +2807,10 @@ export function mountWorkbench(
       showContextMenu(
         { x: target.getBoundingClientRect().left, y: target.getBoundingClientRect().top },
         [
-          { label: '2 个空格', action: () => applyIndentUnit('  ') },
-          { label: '4 个空格', action: () => applyIndentUnit('    ') },
-          { label: '8 个空格', action: () => applyIndentUnit('        ') }
+          { label: '2 个空格', action: () => pickIndentUnit('  ') },
+          { label: '4 个空格', action: () => pickIndentUnit('    ') },
+          { label: '8 个空格', action: () => pickIndentUnit('        ') },
+          { label: '制表符', action: () => pickIndentUnit('\t') }
         ],
         target
       );

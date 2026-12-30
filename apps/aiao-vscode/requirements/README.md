@@ -6,20 +6,20 @@
 
 ## 目录结构
 
-| 文件                                                                                     | 回答的问题                                                                                             |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [status-overview.md](status-overview.md)                                                 | 每条故事**现在是什么状态**、哪些在做、哪些卡住                                                         |
-| [roadmap.md](roadmap.md)                                                                 | **接下来做什么**、什么必须排在什么前面                                                                 |
-| [vivari-comparison-research.md](vivari-comparison-research.md)                           | Vivari 与本工作台的功能、实现差异、可借鉴设计和验证边界                                                |
-| [vscode-extension-compatibility-research.md](vscode-extension-compatibility-research.md) | VS Code 插件兼容路线、保留 CodeMirror 的适配成本与验证范围                                             |
-| [dockview-view-container-research.md](dockview-view-container-research.md)               | 侧栏区块折叠、调高、排序及与底部面板双向拖放的实现路线                                                 |
-| [stories/](stories/)                                                                     | 用户故事与可行性研究（**状态真相源**，模板见 [story.template.md](stories/story.template.md)）          |
-| [epics/](epics/)                                                                         | 本应用自己的史诗（目前只有 [epic.template.md](epics/epic.template.md)；存量故事挂在 rxdb 的 epic-003） |
-| [CONVENTIONS.md](CONVENTIONS.md)                                                         | 应用级增量约定：`VSCODE` 编号前缀与编号段、工作流、提交关联、需求门禁                                  |
-| [plans/](plans/README.md)                                                                | 实施计划、验收记录与历史归档（不是 story，不参与状态统计）                                             |
-| [reviews/](reviews/README.md)                                                            | 应用旧 review 记录入口；新问题写仓库根 `requirements/reviews/`                                         |
-| [code-scanning/](code-scanning/README.md)                                                | GitHub CodeQL 告警工作集（open 才留文件，关闭即归档删除）                                              |
-| [../benchmarks/](../benchmarks/)                                                         | 验收证据：导出 / Git / 离线 / 保存 / SCM / 键盘的验证报告快照                                          |
+| 文件                                                                                     | 回答的问题                                                                                     |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [status-overview.md](status-overview.md)                                                 | 每条故事**现在是什么状态**、哪些在做、哪些卡住                                                 |
+| [roadmap.md](roadmap.md)                                                                 | **接下来做什么**、什么必须排在什么前面                                                         |
+| [vivari-comparison-research.md](vivari-comparison-research.md)                           | Vivari 与本工作台的功能、实现差异、可借鉴设计和验证边界                                        |
+| [vscode-extension-compatibility-research.md](vscode-extension-compatibility-research.md) | VS Code 插件兼容路线、保留 CodeMirror 的适配成本与验证范围                                     |
+| [dockview-view-container-research.md](dockview-view-container-research.md)               | 侧栏区块折叠、调高、排序及与底部面板双向拖放的实现路线                                         |
+| [stories/](stories/)                                                                     | 用户故事与可行性研究（**状态真相源**，模板见 [story.template.md](stories/story.template.md)）  |
+| [epics/](epics/)                                                                         | 本应用自己的史诗（[VSCODE-EPIC-001](epics/VSCODE-EPIC-001.md)；存量故事挂在 rxdb 的 epic-003） |
+| [CONVENTIONS.md](CONVENTIONS.md)                                                         | 应用级增量约定：`VSCODE` 编号前缀与编号段、工作流、提交关联、需求门禁                          |
+| [plans/](plans/README.md)                                                                | 实施计划、验收记录与历史归档（不是 story，不参与状态统计）                                     |
+| [reviews/](reviews/README.md)                                                            | 应用旧 review 记录入口；新问题写仓库根 `requirements/reviews/`                                 |
+| [code-scanning/](code-scanning/README.md)                                                | GitHub CodeQL 告警工作集（open 才留文件，关闭即归档删除）                                      |
+| [../benchmarks/](../benchmarks/)                                                         | 验收证据：导出 / Git / 离线 / 保存 / SCM / 键盘的验证报告快照                                  |
 
 ## 状态定义
 

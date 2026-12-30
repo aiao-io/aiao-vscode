@@ -2104,6 +2104,50 @@ describe('VS Code 风格工作台', () => {
     handle.dispose();
   });
 
+  it('用制表符缩进的文件不跟着缩进偏好变，在状态栏选择时当前文件照选的来', async () => {
+    const { host, handle, mountEditor, editorHandle } = fixture(true, undefined, undefined, [], {
+      'src/main.ts': 'export {}',
+      'main.go': '',
+      'other.go': ''
+    });
+    const { session } = handle;
+    await handle.ready;
+    session.select('main.go');
+    await vi.waitFor(() =>
+      expect(mountEditor).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ language: 'go', indentUnit: '\t' })
+      )
+    );
+    const status = (slot: string) => host.querySelector(`[data-slot="${slot}"]`)?.textContent;
+    await vi.waitFor(() => expect([status('language'), status('indent')]).toEqual(['Go', '制表符']));
+    const pick = async (label: string) => {
+      await click(host, '[data-action="indent-picker"]');
+      [...host.querySelectorAll<HTMLElement>('.wb-context-menu button')]
+        .find(button => button.textContent?.includes(label))
+        ?.click();
+    };
+    const shows = async (path: string, indent: string) => {
+      session.select(path);
+      await vi.waitFor(() => expect(status('indent')).toBe(indent));
+    };
+    await shows('src/main.ts', '空格: 2');
+    await pick('8 个空格');
+    await shows('src/main.ts', '空格: 8');
+    await shows('main.go', '制表符');
+    await shows('other.go', '制表符');
+    await pick('4 个空格');
+    await vi.waitFor(() => expect(status('indent')).toBe('空格: 4'));
+    expect(editorHandle.setIndentUnit).toHaveBeenLastCalledWith('    ');
+    await shows('main.go', '制表符');
+    await shows('src/main.ts', '空格: 4');
+    await pick('制表符');
+    await vi.waitFor(() => expect(status('indent')).toBe('制表符'));
+    expect(editorHandle.setIndentUnit).toHaveBeenLastCalledWith('\t');
+    await shows('other.go', '空格: 4');
+    handle.dispose();
+  });
+
   it('提交消息随会话状态持久化并在重开时恢复', async () => {
     const { host, handle, catalog } = fixture();
     vi.mocked(catalog.getState).mockResolvedValue({

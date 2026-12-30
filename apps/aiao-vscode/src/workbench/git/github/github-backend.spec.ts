@@ -114,7 +114,8 @@ describe('GitHub virtual repository backend', () => {
     remoteFiles({ 'src/main.ts': '../index.ts', 'index.ts': 'hello' }, { 'src/main.ts': '120000' });
     api.getFileContents.mockResolvedValue(text('hello'));
     const lazy = createGitHubBackend({ api: api as unknown as GitHubApi, eagerLimit: 1 });
-    expect((await lazy.open(id)).files).toEqual({ 'src/main.ts': '../index.ts' });
+    // 链接按字节保留：编辑器只读显示，搜索替换不会改掉它的目标。
+    expect((await lazy.open(id)).files).toEqual({ 'src/main.ts': text('../index.ts') });
     expect(api.getFileContents).not.toHaveBeenCalled();
   });
   it('超大入口文件不阻止打开仓库，点选时报告大小上限，避免下载超限内容', async () => {
@@ -196,6 +197,23 @@ describe('GitHub virtual repository backend', () => {
     expect((await start('another').open(id)).files).toEqual(base.files);
     await next.save(id, base.files, restored.revision);
     expect((await start().open(id)).revision).toBe('moved');
+  });
+
+  it('旧版本按扩展名存成字节的文本，恢复后可以编辑；二进制仍是原字节', async () => {
+    const id = 'github:octo/repo@main';
+    remoteFiles({ 'a.ts': 'initial' });
+    const store = createGitHubChangesStore();
+    const binary = new Uint8Array([0, 255]);
+    await store.write(JSON.stringify(['', id]), {
+      head: 'remote-head',
+      version: 1,
+      changes: new Map([
+        ['tool.py', new TextEncoder().encode('print(1)')],
+        ['logo.png', binary]
+      ])
+    });
+    const opened = await createGitHubBackend({ api: api as unknown as GitHubApi, store }).open(id);
+    expect(opened.files).toEqual({ 'a.ts': 'initial', 'tool.py': 'print(1)', 'logo.png': binary });
   });
 
   it('opens a repository snapshot with typed contents and branch encoding', async () => {
@@ -319,7 +337,7 @@ describe('GitHub virtual repository backend', () => {
 
   it('pulls remote additions, deletions and binary changes as one clean snapshot', async () => {
     await openMain();
-    const files = { 'src/a.ts': 'remote a', 'new.ts': 'remote new', 'logo.png': new Uint8Array([1, 2, 3]) };
+    const files = { 'src/a.ts': 'remote a', 'new.ts': 'remote new', 'logo.png': new Uint8Array([137, 80, 78]) };
     remoteFiles(files);
 
     const snapshot = await backend.pull!('github:octo/repo@main');

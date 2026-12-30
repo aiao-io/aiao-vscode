@@ -1,11 +1,12 @@
 # 状态概览
 
-2026-12-20 · [PR #17](https://github.com/aiao-io/aiao-vscode/pull/17) · [下一步与关闭条件](roadmap.md)
+2026-12-30 · [PR #17](https://github.com/aiao-io/aiao-vscode/pull/17) · [下一步与关闭条件](roadmap.md)
 
-共 10 条正式故事，8 条 Done，2 条 In Review。以 `stories/` 中各故事的 YAML 状态为准，研究、模板和计划不参与统计。按[应用约定](CONVENTIONS.md#工作流)，已验收故事的 Done 随实现 PR 合并生效。此处未记录本轮合并或发布。
+共 11 条正式故事，9 条 Done，2 条 In Review。以 `stories/` 中各故事的 YAML 状态为准，研究、模板和计划不参与统计。按[应用约定](CONVENTIONS.md#工作流)，已验收故事的 Done 随实现 PR 合并生效。此处未记录本轮合并或发布。
 
 | 故事                                                                                                               | 状态      | 验收结果与缺项                                                                                           |
 | ------------------------------------------------------------------------------------------------------------------ | --------- | -------------------------------------------------------------------------------------------------------- |
+| [VSCODE-US-001 任意文本文件都能编辑](stories/workbench/VSCODE-US-001-edit-any-text-file.md)                        | Done      | Python、Go、Shell 与无扩展名文件可编辑，BOM、换行和缩进保持不变，其余字节不动。                          |
 | [US-404 浏览器本地开发工作台](stories/US-404-browser-development-workbench.md)                                     | Done      | 四模板、Git、离线、隔离与仓外构建通过。                                                                  |
 | [US-405 编辑器源码格式化](stories/US-405-code-formatting.md)                                                       | Done      | 命令、快捷键、首次加载与断网重开后撤销已验证。                                                           |
 | [US-406 GitHub 连接与远程仓库提交推送](stories/US-406-github-remote-repositories.md)                               | In Review | 12/17 项通过。待验证真实 PAT 与 OAuth、github.com 分支提交、大文件字节及真实建库（AC 1、2、9、13、16）。 |

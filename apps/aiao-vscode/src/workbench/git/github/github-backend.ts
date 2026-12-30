@@ -248,6 +248,10 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
     );
   }
 
+  /** 符号链接的内容是目标路径，不当文本编辑，否则一次「全部替换」就会改掉它指向的位置。 */
+  const decodeEntry = (mode: string | undefined, bytes: Uint8Array): FileValue =>
+    mode === '120000' ? new Uint8Array(bytes) : decodeFileBytes(bytes);
+
   async function readFile(owner: string, repo: string, headSha: string, entry: GitHubTreeEntry): Promise<FileValue> {
     if ((entry.size ?? 0) > maxFileBytes)
       throw new GitWorkbenchError('resource_limit', '文件超过工作台上限：' + entry.path);
@@ -264,7 +268,7 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
       bytes = await api.getBlobContents(owner, repo, entry.sha);
     }
     if (bytes.length > maxFileBytes) throw new GitWorkbenchError('resource_limit', '文件超过工作台上限：' + entry.path);
-    return decodeFileBytes(entry.path, bytes);
+    return decodeEntry(entry.mode, bytes);
   }
 
   async function readRemote(
@@ -294,7 +298,7 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
       validateBuffer(saved, deferred);
     } else {
       const contents = await fetchContents(owner, repo, entries);
-      for (const entry of entries) saved.set(entry.path, decodeFileBytes(entry.path, contents.get(entry.path)!));
+      for (const entry of entries) saved.set(entry.path, decodeEntry(entry.mode, contents.get(entry.path)!));
     }
     return { headSha, treeSha: head.treeSha, modes, saved, deferred };
   }
@@ -340,7 +344,8 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
         const buffer = new Map(remote.saved);
         for (const [path, value] of local?.changes ?? []) {
           if (value === null) buffer.delete(path);
-          else buffer.set(path, value);
+          // 早先的版本按扩展名把 .py 等文本存成了字节，这里按内容重新判断。
+          else buffer.set(path, typeof value === 'string' ? value : decodeEntry(remote.modes.get(path), value));
         }
         if (local?.changes.size) validateBuffer(buffer, remote.deferred);
         const project: ProjectState = {
@@ -683,7 +688,7 @@ export function createGitHubBackend(options: GitHubBackendOptions): WorkbenchBac
         const contents = await fetchContents(project.owner, project.repo, entries);
         const buffer = new Map<string, FileValue>();
         for (const entry of entries) {
-          buffer.set(entry.path, decodeFileBytes(entry.path, contents.get(entry.path)!));
+          buffer.set(entry.path, decodeEntry(entry.mode, contents.get(entry.path)!));
         }
         await replaceBuffer(project, buffer);
         project.staged.clear();

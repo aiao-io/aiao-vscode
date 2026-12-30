@@ -1,3 +1,4 @@
+import { editorTextFormat, fromEditorText, toEditorText, toLineFeeds } from './editor-text.js';
 import type {
   WorkbenchEditorDiagnostic,
   WorkbenchEditorEngine,
@@ -7,13 +8,16 @@ import type {
   WorkbenchEditorViewState
 } from './editor.js';
 
-/** 按需加载编辑器，切换或关闭后忽略已过期的加载结果。 */
+/** 按需加载编辑器，切换或关闭后忽略已过期的加载结果。编辑器只见 LF 文本，BOM 与换行在这里换算。 */
 export function mountSwitchableEditor(
   host: HTMLElement,
   initial: WorkbenchEditorOptions,
   load: (engine: WorkbenchEditorEngine) => Promise<WorkbenchEditorMount>
 ): WorkbenchEditorHandle {
-  let value = initial.value;
+  let source = initial.value;
+  let format = editorTextFormat(source);
+  let value = toEditorText(source);
+  let loaded = { source, value };
   let language = initial.language;
   let indentUnit = initial.indentUnit;
   let diagnostics: readonly WorkbenchEditorDiagnostic[] = [];
@@ -25,8 +29,10 @@ export function mountSwitchableEditor(
   let focusRequested = false;
 
   function change(content: string): void {
-    value = content;
-    initial.onChange(content);
+    value = toLineFeeds(content);
+    // 撤销回载入时的内容就交回原文，混用换行的文件不会一直显示已修改。
+    source = value === loaded.value ? loaded.source : fromEditorText(value, format);
+    initial.onChange(source);
   }
 
   function setEngine(next: WorkbenchEditorEngine): void {
@@ -49,6 +55,8 @@ export function mountSwitchableEditor(
         surface.className = 'wb-editor-surface';
         surface.style.cssText = 'height:100%;width:100%;overflow:hidden';
         host.replaceChildren(surface);
+        format = editorTextFormat(source, format);
+        value = toEditorText(source);
         current = mount(surface, { ...initial, value, language, indentUnit, engine: next, onChange: change });
         current.setDiagnostics?.(diagnostics);
         if (viewState) current.restoreViewState?.(viewState);
@@ -71,12 +79,17 @@ export function mountSwitchableEditor(
   setEngine(initial.engine);
   return {
     update(content, nextLanguage) {
-      value = content;
+      if (content !== source) {
+        source = content;
+        format = editorTextFormat(content, format);
+        value = toEditorText(content);
+        loaded = { source, value };
+      }
       language = nextLanguage;
-      current?.update(content, nextLanguage);
+      current?.update(value, nextLanguage);
     },
     replace(content) {
-      if (current) current.replace(content);
+      if (current) current.replace(toEditorText(content));
       else change(content);
     },
     layout: () => current?.layout?.(),

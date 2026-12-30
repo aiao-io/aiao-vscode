@@ -15,7 +15,13 @@ const workerKinds: Readonly<Record<string, string>> = {
   handlebars: 'html',
   razor: 'html'
 };
-const languageIds: Readonly<Record<string, string>> = { tsx: 'typescript', jsx: 'javascript', vue: 'html' };
+/** 工作台语言名里 Monaco 叫法不同的；TOML 没有自带语法，按 INI 高亮。 */
+const languageIds: Readonly<Record<string, string>> = {
+  tsx: 'typescript',
+  jsx: 'javascript',
+  vue: 'html',
+  toml: 'ini'
+};
 const extensions: Readonly<Record<string, string>> = {
   typescript: 'ts',
   javascript: 'js',
@@ -23,6 +29,7 @@ const extensions: Readonly<Record<string, string>> = {
   plaintext: 'txt'
 };
 let nextModel = 0;
+const indentOptions = (unit: string) => ({ insertSpaces: unit !== '\t', tabSize: unit === '\t' ? 4 : unit.length });
 
 const environment = globalThis as typeof globalThis & { MonacoEnvironment?: monaco.Environment };
 environment.MonacoEnvironment = {
@@ -42,6 +49,13 @@ monaco.editor.defineTheme('aiao-dark', {
   colors: { 'editor.background': '#1f1f1f', 'editorLineNumber.foreground': '#858585' }
 });
 
+// .jsonc 与 tsconfig.json 都允许注释和尾逗号，默认设置会把它们标成错误。
+monaco.json.jsonDefaults.setDiagnosticsOptions({
+  ...monaco.json.jsonDefaults.diagnosticsOptions,
+  comments: 'ignore',
+  trailingCommas: 'ignore'
+});
+
 /** 将 Monaco 接到工作台统一接口，模型与事件随编辑器实例释放。 */
 export const mountMonacoEditor: WorkbenchEditorMount = (host, initial) => {
   const model = monaco.editor.createModel(
@@ -49,6 +63,8 @@ export const mountMonacoEditor: WorkbenchEditorMount = (host, initial) => {
     languageIds[initial.language] ?? initial.language,
     monaco.Uri.parse(`inmemory://aiao/${++nextModel}/file.${extensions[initial.language] ?? initial.language}`)
   );
+  // 只有一行时 Monaco 按操作系统选换行，Windows 上会是 CRLF；工作台一律给它 LF 文本，这里固定下来。
+  model.setEOL(monaco.editor.EndOfLineSequence.LF);
   const view = monaco.editor.create(host, {
     model,
     theme: 'aiao-dark',
@@ -57,11 +73,11 @@ export const mountMonacoEditor: WorkbenchEditorMount = (host, initial) => {
     minimap: { enabled: false },
     fontSize: 13,
     scrollBeyondLastLine: false,
-    insertSpaces: true,
-    tabSize: (initial.indentUnit ?? '  ').length,
     detectIndentation: false,
     fixedOverflowWidgets: true
   });
+  // 缩进只设在这个模型上：写进 create 的选项会成为全局配置，把其他已打开文件的缩进一起改掉。
+  model.updateOptions(indentOptions(initial.indentUnit ?? '  '));
   let synchronizing = false;
   let disposed = false;
   const change = view.onDidChangeModelContent(() => {
@@ -89,6 +105,7 @@ export const mountMonacoEditor: WorkbenchEditorMount = (host, initial) => {
       synchronizing = true;
       try {
         model.setValue(value);
+        model.setEOL(monaco.editor.EndOfLineSequence.LF);
       } finally {
         synchronizing = false;
       }
@@ -116,7 +133,7 @@ export const mountMonacoEditor: WorkbenchEditorMount = (host, initial) => {
       if (!disposed) view.focus();
     },
     setIndentUnit: unit => {
-      if (!disposed) model.updateOptions({ insertSpaces: true, tabSize: unit.length });
+      if (!disposed) model.updateOptions(indentOptions(unit));
     },
     setDiagnostics(diagnostics) {
       if (disposed) return;

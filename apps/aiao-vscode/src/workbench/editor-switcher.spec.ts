@@ -9,7 +9,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function fixture() {
+function fixture(value = 'initial') {
   const host = document.createElement('div');
   document.body.append(host);
   const viewState = { anchor: 2, head: 4, scrollTop: 20, scrollLeft: 5 };
@@ -35,7 +35,7 @@ function fixture() {
   });
   const load = vi.fn(async (engine: string) => (engine === 'codemirror' ? mountCodeMirror : await pending));
   const initial: WorkbenchEditorOptions = {
-    value: 'initial',
+    value,
     language: 'typescript',
     engine: 'codemirror',
     onChange: vi.fn(),
@@ -111,6 +111,54 @@ describe('编辑器切换', () => {
     await vi.waitFor(() => expect(f.mountMonaco).toHaveBeenCalledOnce());
     expect(f.mountMonaco.mock.calls[0][1].value).toBe('formatted');
     expect(f.initial.onChange).toHaveBeenCalledExactlyOnceWith('formatted');
+  });
+
+  it('编辑器只见不带 BOM 的 LF 文本，写回时恢复文件原来的 BOM 与换行', async () => {
+    const f = fixture('\uFEFFone\r\ntwo\r\n');
+    await vi.waitFor(() => expect(f.mountCodeMirror).toHaveBeenCalledOnce());
+    const editor = f.mountCodeMirror.mock.calls[0][1];
+    expect(editor.value).toBe('one\ntwo\n');
+    editor.onChange('one\ntwo\nthree\n');
+    expect(f.initial.onChange).toHaveBeenLastCalledWith('\uFEFFone\r\ntwo\r\nthree\r\n');
+    f.handle.update('\uFEFFone\r\ntwo\r\nthree\r\n', 'typescript');
+    expect(f.codemirror.update).toHaveBeenLastCalledWith('one\ntwo\nthree\n', 'typescript');
+    // Windows 上的编辑器可能交回 CRLF，不能变成 \r\r\n。
+    editor.onChange('one\r\n');
+    expect(f.initial.onChange).toHaveBeenLastCalledWith('\uFEFFone\r\n');
+    editor.onChange('');
+    f.handle.update('\uFEFF', 'typescript');
+    editor.onChange('new\nlines');
+    expect(f.initial.onChange).toHaveBeenLastCalledWith('\uFEFFnew\r\nlines');
+    f.handle.replace('for\r\nmatted');
+    expect(f.codemirror.replace).toHaveBeenLastCalledWith('for\nmatted');
+    f.handle.update('other\nfile\n', 'typescript');
+    editor.onChange('other\nfile\nend');
+    expect(f.initial.onChange).toHaveBeenLastCalledWith('other\nfile\nend');
+  });
+
+  it('正文开头剩下 BOM 时，传回编辑器的文本与它交出的一致，不会整篇重设', async () => {
+    const f = fixture('\uFEFFone\r\n\uFEFFtwo\r\n');
+    await vi.waitFor(() => expect(f.mountCodeMirror).toHaveBeenCalledOnce());
+    f.mountCodeMirror.mock.calls[0][1].onChange('\uFEFFtwo\n');
+    expect(f.initial.onChange).toHaveBeenLastCalledWith('\uFEFF\uFEFFtwo\r\n');
+    f.handle.update('\uFEFF\uFEFFtwo\r\n', 'typescript');
+    expect(f.codemirror.update).toHaveBeenLastCalledWith('\uFEFFtwo\n', 'typescript');
+    f.handle.setEngine?.('monaco');
+    f.finish(f.mountMonaco);
+    await vi.waitFor(() => expect(f.mountMonaco).toHaveBeenCalledOnce());
+    expect(f.mountMonaco.mock.calls[0][1].value).toBe('two\n');
+    f.mountMonaco.mock.calls[0][1].onChange('two\nend');
+    expect(f.initial.onChange).toHaveBeenLastCalledWith('\uFEFF\uFEFFtwo\r\nend');
+  });
+
+  it('混用换行的文件撤销后交回原文，不算已修改', async () => {
+    const f = fixture('a\r\nb\r\nc\n');
+    await vi.waitFor(() => expect(f.mountCodeMirror).toHaveBeenCalledOnce());
+    const editor = f.mountCodeMirror.mock.calls[0][1];
+    editor.onChange('a\nb\nc\nd');
+    expect(f.initial.onChange).toHaveBeenLastCalledWith('a\r\nb\r\nc\r\nd');
+    editor.onChange('a\nb\nc\n');
+    expect(f.initial.onChange).toHaveBeenLastCalledWith('a\r\nb\r\nc\n');
   });
 
   it('加载失败明确显示错误，不自动切回其他引擎', async () => {

@@ -133,4 +133,43 @@ describe('createWorkbenchSearch', () => {
     expect(host.querySelectorAll<HTMLElement>('.wb-search-group-list[hidden]')).toHaveLength(2);
     search.dispose();
   });
+
+  it('命中太多时只显示前 1000 处并说明，长行只显示命中附近，全部替换仍覆盖每个文件', () => {
+    const onReplaceFiles = vi.fn();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const search = createWorkbenchSearch(host, { onOpenMatch: vi.fn(), onReplaceFiles });
+    const many: WorkbenchFiles = { 'app.js.map': `${'x'.repeat(5000)}foo`.repeat(3), 'data.csv': 'foo\n'.repeat(1200) };
+    search.refresh({ ...many, 'z.txt': 'foo' });
+    const input = host.querySelector<HTMLInputElement>('.wb-search-input input')!;
+    input.value = 'foo';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(host.querySelectorAll('.wb-search-match')).toHaveLength(1000);
+    expect(host.querySelector('.wb-search-status')?.textContent).toBe('共 1204 处，只显示前 1000 处');
+    expect([...host.querySelectorAll('.wb-search-group-count')].map(count => count.textContent)).toEqual([
+      '3',
+      '1200',
+      '1'
+    ]);
+    expect(host.querySelector('.wb-search-content')!.textContent!.length).toBeLessThan(300);
+    const replaceInput = host.querySelector<HTMLInputElement>('.wb-search-replace input')!;
+    replaceInput.value = 'bar';
+    replaceInput.dispatchEvent(new Event('input', { bubbles: true }));
+    host.querySelector<HTMLButtonElement>('[data-search-replace-all]')!.click();
+    expect(Object.keys(onReplaceFiles.mock.calls[0][0])).toEqual(['app.js.map', 'data.csv', 'z.txt']);
+    search.dispose();
+  });
+
+  it('文件没变时不重新搜索，工作台重绘不会打断结果列表', () => {
+    const { host, search } = mount(vi.fn());
+    const input = host.querySelector<HTMLInputElement>('.wb-search-input input')!;
+    input.value = 'value';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const row = host.querySelector('.wb-search-match');
+    search.refresh(files);
+    expect(host.querySelector('.wb-search-match')).toBe(row);
+    search.refresh({ ...files });
+    expect(host.querySelector('.wb-search-match')).not.toBe(row);
+    search.dispose();
+  });
 });

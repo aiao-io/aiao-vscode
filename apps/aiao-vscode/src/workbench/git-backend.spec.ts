@@ -76,7 +76,7 @@ describe('Git Worker backend', () => {
     backend.dispose();
   });
 
-  it('does not convert invalid UTF-8 or binary files into editor text', async () => {
+  it('按内容而不是扩展名区分编辑器文本与二进制', async () => {
     const backend = createGitBackend('https://ide.example/assets/');
     const pending = backend.open('project');
     FakeWorker.instances[0].reply({
@@ -84,10 +84,15 @@ describe('Git Worker backend', () => {
       revision: 1,
       files: [
         { path: 'invalid.ts', bytes: [255] },
-        { path: 'asset.bin', bytes: [65] }
+        { path: 'null.ts', bytes: [65, 0] },
+        { path: 'tools/deploy', bytes: [65] }
       ]
     });
-    expect((await pending).files).toEqual({ 'invalid.ts': new Uint8Array([255]), 'asset.bin': new Uint8Array([65]) });
+    expect((await pending).files).toEqual({
+      'invalid.ts': new Uint8Array([255]),
+      'null.ts': new Uint8Array([65, 0]),
+      'tools/deploy': 'A'
+    });
     backend.dispose();
   });
 

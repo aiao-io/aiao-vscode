@@ -40,6 +40,10 @@ export interface WorkbenchSearch {
   dispose(): void;
 }
 
+/** 最多显示这么多条命中，每条只显示命中附近的一段；数据文件和压缩成一行的文件会有几万处命中。 */
+const MAX_ROWS = 1000;
+const CONTEXT = 120;
+
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const messageFor = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
@@ -185,11 +189,12 @@ export function createWorkbenchSearch(host: HTMLElement, options: WorkbenchSearc
   }
 
   function appendHighlighted(parent: HTMLElement, match: SearchMatch): void {
-    parent.append(match.text.slice(0, match.from));
+    const start = Math.max(0, match.from - CONTEXT);
+    parent.append((start ? '…' : '') + match.text.slice(start, match.from));
     const mark = owner.createElement('mark');
     mark.className = 'wb-search-match-highlight';
-    mark.textContent = match.span;
-    parent.append(mark, match.text.slice(match.to));
+    mark.textContent = match.span.slice(0, CONTEXT);
+    parent.append(mark, match.text.slice(match.to, match.to + CONTEXT));
   }
 
   function render(): void {
@@ -213,7 +218,10 @@ export function createWorkbenchSearch(host: HTMLElement, options: WorkbenchSearc
       status.textContent = '未找到结果';
       return;
     }
-    status.hidden = true;
+    const total = result.matches.length;
+    if (total > MAX_ROWS) status.textContent = `共 ${total} 处，只显示前 ${MAX_ROWS} 处`;
+    else status.hidden = true;
+    let remaining = MAX_ROWS;
     for (const group of entries) {
       const section = owner.createElement('div');
       section.className = 'wb-search-group';
@@ -251,7 +259,9 @@ export function createWorkbenchSearch(host: HTMLElement, options: WorkbenchSearc
       const list = owner.createElement('div');
       list.className = 'wb-search-group-list';
       groupToggles.push({ toggle, list, path: group.path });
-      for (const match of group.matches) {
+      const shown = group.matches.slice(0, remaining);
+      remaining -= shown.length;
+      for (const match of shown) {
         const row = owner.createElement('button');
         row.type = 'button';
         row.className = 'wb-search-match';
@@ -329,7 +339,8 @@ export function createWorkbenchSearch(host: HTMLElement, options: WorkbenchSearc
 
   return {
     refresh(next) {
-      if (disposed) return;
+      // 工作台每次重绘都会调用；文件没变就不用重搜。
+      if (disposed || next === files) return;
       files = next;
       search();
     },

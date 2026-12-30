@@ -35,7 +35,7 @@ function snapshot(value: OrbitValue): WorkbenchSnapshot {
         typeof item['path'] !== 'string'
       )
         throw new Error('桌面文件数据无效');
-      return [item['path'], decodeFileBytes(item['path'], decodeBase64(item['bytes']))];
+      return [item['path'], decodeFileBytes(decodeBase64(item['bytes']))];
     })
   );
   return { projectId: value['projectId'], revision: String(value['revision']), files };

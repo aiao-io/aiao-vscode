@@ -1,3 +1,4 @@
+import { languageIdForFile } from './workbench-language.js';
 import {
   SETI_DEFAULT_ICON,
   SETI_EXTENSIONS,
@@ -13,75 +14,6 @@ export interface SetiIcon {
   readonly color: string;
 }
 
-/** VS Code 内置语言按扩展名的归属，仅列主题靠语言（而非扩展名）选图标的常见类型。 */
-const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
-  ts: 'typescript',
-  mts: 'typescript',
-  cts: 'typescript',
-  tsx: 'typescriptreact',
-  js: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  jsx: 'javascriptreact',
-  json: 'json',
-  jsonc: 'jsonc',
-  jsonl: 'jsonl',
-  md: 'markdown',
-  markdown: 'markdown',
-  css: 'css',
-  scss: 'scss',
-  sass: 'sass',
-  less: 'less',
-  html: 'html',
-  htm: 'html',
-  xml: 'xml',
-  yml: 'yaml',
-  yaml: 'yaml',
-  sh: 'shellscript',
-  bash: 'shellscript',
-  zsh: 'shellscript',
-  ps1: 'powershell',
-  py: 'python',
-  rb: 'ruby',
-  go: 'go',
-  rs: 'rust',
-  java: 'java',
-  kt: 'kotlin',
-  php: 'php',
-  c: 'c',
-  h: 'c',
-  cpp: 'cpp',
-  cc: 'cpp',
-  hpp: 'cpp',
-  cs: 'csharp',
-  swift: 'swift',
-  lua: 'lua',
-  sql: 'sql',
-  tex: 'latex',
-  dart: 'dart',
-  properties: 'properties',
-  gitignore: 'ignore',
-  npmignore: 'ignore',
-  dockerignore: 'ignore',
-  eslintignore: 'ignore',
-  prettierignore: 'ignore'
-};
-
-/** 靠整个文件名确定语言的少数文件。 */
-const LANGUAGE_BY_FILE_NAME: Readonly<Record<string, string>> = {
-  dockerfile: 'dockerfile',
-  makefile: 'makefile',
-  gnumakefile: 'makefile',
-  '.env': 'dotenv'
-};
-
-function languageFor(name: string): string | undefined {
-  const byName = LANGUAGE_BY_FILE_NAME[name];
-  if (byName) return byName;
-  if (name.startsWith('.env.')) return 'dotenv';
-  return LANGUAGE_BY_EXTENSION[name.slice(name.lastIndexOf('.') + 1)];
-}
-
 /** 扩展名候选，最长优先：a.test.ts → test.ts、ts；.npmrc → npmrc。 */
 function extensionCandidates(name: string): string[] {
   const parts = name.split('.');
@@ -93,7 +25,7 @@ function resolveIconId(name: string): string {
   if (byName) return byName;
   const extension = extensionCandidates(name).find(candidate => SETI_EXTENSIONS[candidate]);
   if (extension) return SETI_EXTENSIONS[extension];
-  const language = languageFor(name);
+  const language = languageIdForFile(name);
   return (language && SETI_LANGUAGES[language]) || SETI_DEFAULT_ICON;
 }
 

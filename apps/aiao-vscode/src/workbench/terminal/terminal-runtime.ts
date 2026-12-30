@@ -674,7 +674,7 @@ export function createTerminalRuntime(options: TerminalRuntimeOptions): Terminal
       totalBytes += bytes.length;
       if (bytes.length > GIT_WORKBENCH_LIMITS.fileBytes || totalBytes > GIT_WORKBENCH_LIMITS.totalBytes)
         throw new Error(`Project file bytes exceed limit: ${path}`);
-      next[path] = decodeFileBytes(path, bytes);
+      next[path] = decodeFileBytes(bytes);
     };
     await visit('');
     assertNoPathCollisions(Object.keys(next));

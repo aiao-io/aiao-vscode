@@ -25,7 +25,7 @@ export interface WorkbenchEditorOptions {
   readonly value: string;
   readonly language: string;
   readonly engine: WorkbenchEditorEngine;
-  /** 初始缩进单位，如两空格 `'  '`。 @defaultValue '  ' */
+  /** 初始缩进单位，如两空格 `'  '` 或制表符 `'\t'`。 @defaultValue '  ' */
   readonly indentUnit?: string;
   readonly onChange: (value: string) => void;
   readonly onCursor: (line: number, column: number) => void;
@@ -53,7 +53,7 @@ export interface WorkbenchEditorHandle {
   focus?(): void;
   /** 执行编辑器级命令；`argument` 供 gotoLineAt 等携带行号，返回 false 表示宿主未实现该命令。 */
   runCommand?(command: WorkbenchEditorCommand, argument?: number): boolean;
-  /** 调整缩进单位（如两空格），作用于该编辑器实例。 */
+  /** 调整缩进单位（如两空格或制表符），作用于该编辑器实例。 */
   setIndentUnit?(unit: string): void;
   /** 设置该文件的诊断波浪线，空数组清除。 */
   setDiagnostics?(diagnostics: readonly WorkbenchEditorDiagnostic[]): void;

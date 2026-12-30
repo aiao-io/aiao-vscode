@@ -409,3 +409,173 @@ export async function runEditorSwitchCase(page, expect) {
   expect(workerResponses.every(status => status === 200)).toBe(true);
   expect(errors).toEqual([]);
 }
+
+/** 可编辑范围按内容判断：脚本、源码、无扩展名文件和带 BOM / CRLF 的文本都能改，其余字节原样不动。 */
+export async function runTextFilesCase(page, expect) {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => message.type() === 'error' && errors.push(message.text()));
+  const texts = {
+    'main.py': ['def main():\n    return "你好"\n', 'Python'],
+    'server.go': ['package main\n\nfunc main() {}\n', 'Go'],
+    'deploy.sh': ['#!/bin/sh\necho done\n', 'Shell Script'],
+    'bin/run': ['#!/usr/bin/env node\n', '纯文本'],
+    'empty.rs': ['', 'Rust'],
+    Makefile: ['build:\n\tgo build', '纯文本'],
+    'setup.ini': ['\uFEFF[app]\r\nname=1\r\n', 'Ini']
+  };
+  // 只在 Monaco 里打开：缩进与 Makefile 不同，带注释的 JSON 不该报错；数据文件用来检查搜索。
+  const later = {
+    'late.ts': 'if (true) {\n  run();\n}\n',
+    'config.jsonc': '{\n  // 注释\n  "a": 1,\n}\n',
+    'data.csv': 'needle,1\n'.repeat(20000)
+  };
+  const binary = { 'legacy.txt': [0xc4, 0xe3, 0xba, 0xc3], 'logo.png': [0x89, 0x50, 0x4e, 0x47, 0x00] };
+  // 目录选择器不能自动操作，换成 OPFS 里的真实目录句柄，读取与导入仍走正式流程。
+  await page.addInitScript(
+    ({ texts, later, binary }) => {
+      window.showDirectoryPicker = async () => {
+        const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('picked', { create: true });
+        const files = Object.entries({ ...texts, ...later, ...binary }).map(([path, value]) => [
+          path,
+          path in texts ? value[0]
+          : path in later ? value
+          : Uint8Array.from(value)
+        ]);
+        for (const [path, content] of files) {
+          const segments = path.split('/');
+          let directory = root;
+          for (const name of segments.slice(0, -1))
+            directory = await directory.getDirectoryHandle(name, { create: true });
+          const stream = await (await directory.getFileHandle(segments.at(-1), { create: true })).createWritable();
+          await stream.write(content);
+          await stream.close();
+        }
+        return root;
+      };
+    },
+    { texts, later, binary }
+  );
+  page.setDefaultTimeout(20000);
+  await page.goto('/?workbench-verify');
+  const root = page.getByRole('region', { name: '浏览器开发工作台', exact: true });
+  await root.getByRole('button', { name: '导入文件夹（副本）', exact: true }).click();
+  await expect(root.locator('[data-slot="save-status"]')).toContainText('已保存', { timeout: 30000 });
+  const host = path => root.locator(`[data-editor-path="${path}"]`);
+  const open = path => root.locator(`.wb-file[data-tree-path="${path}"]`).dblclick();
+  const stored = path =>
+    page.evaluate(name => {
+      const value = window.workbench.session.state.files[name];
+      return typeof value === 'string' ? value : value && [...value];
+    }, path);
+  const save = async () => {
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(root.locator('[data-slot="save-status"]')).toContainText('已保存', { timeout: 30000 });
+  };
+  // Monaco 按 userAgent 判断系统，CodeMirror 按 navigator.platform；用例的 userAgent 固定为 Windows。
+  const mac = await page.evaluate(() => /Macintosh/.test(navigator.userAgent));
+  // 在 CRLF 文件的中间一行分两次输入：第一次写回后光标要还在原处，第二次才会紧跟着它。
+  const typeInMiddle = async (start, first, second, expected) => {
+    await page.keyboard.press(start);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(first);
+    await expect.poll(() => stored('setup.ini')).toContain(`${first}\r\n`);
+    await page.keyboard.insertText(second);
+    await expect.poll(() => stored('setup.ini')).toBe(expected);
+    await save();
+  };
+  for (const [path, [content, language]] of Object.entries(texts)) {
+    await open(path);
+    await expect(root.locator('[data-slot="language"]')).toHaveText(language);
+    await host(path).locator('.cm-content').click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.insertText('# 改');
+    await save();
+    await expect.poll(() => stored(path)).toBe(`${content}# 改`);
+  }
+  await typeInMiddle('ControlOrMeta+Home', '2', '3', '\uFEFF[app]\r\nname=123\r\n# 改');
+  // Makefile 的命令行必须用制表符：按 Tab 与换行后的自动缩进都不能写成空格。
+  await open('Makefile');
+  await expect(root.locator('[data-slot="indent"]')).toHaveText('制表符');
+  await host('Makefile').locator('.cm-content').click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('go vet');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.insertText('-v');
+  await save();
+  await expect.poll(() => stored('Makefile')).toBe('build:\n\tgo build# 改\n\tgo vet\n\t\t-v');
+  for (const path of ['main.py', 'server.go', 'deploy.sh']) {
+    await open(path);
+    await expect(host(path).locator('.cm-line span[class]').first()).toBeVisible();
+  }
+  for (const [path, bytes] of Object.entries(binary)) {
+    await open(path);
+    await expect(host(path)).toHaveText(`二进制文件 · ${bytes.length} bytes`);
+  }
+  // 换成 Monaco：同样的文件继续能改，BOM 与 CRLF 不变，重开后内容还在。
+  await root.locator('[data-action="settings"]').click();
+  const settings = page.getByRole('dialog', { name: '设置', exact: true });
+  await settings.locator('select[name="editor-engine"]').selectOption('monaco');
+  await settings.getByRole('button', { name: '关闭设置', exact: true }).click();
+  const focusMonaco = async path => {
+    await open(path);
+    await expect(host(path).locator('.monaco-editor .view-line').first()).toBeVisible({ timeout: 30000 });
+    await host(path)
+      .getByRole('textbox', { name: /项目源码/ })
+      .focus();
+    await page.keyboard.press(mac ? 'Meta+ArrowDown' : 'Control+End');
+  };
+  for (const path of ['main.py', 'server.go', 'deploy.sh', 'setup.ini']) {
+    await focusMonaco(path);
+    // mtk1 是默认颜色，纯文本也有；出现别的颜色才说明语法生效了。
+    await expect(
+      host(path).locator('.monaco-editor .view-line span span[class*="mtk"]:not(.mtk1)').first()
+    ).toBeVisible();
+    await expect(root.locator('[data-slot="language"]')).toHaveText(texts[path][1]);
+    await page.keyboard.insertText('\n# 再改');
+    await save();
+  }
+  await typeInMiddle(mac ? 'Meta+ArrowUp' : 'Control+Home', '4', '5', '\uFEFF[app]\r\nname=12345\r\n# 改\r\n# 再改');
+  // 新打开的文件用两个空格缩进，不能把已打开的 Makefile 也改成空格。
+  await focusMonaco('late.ts');
+  await expect(root.locator('[data-slot="indent"]')).toHaveText('空格: 2');
+  await focusMonaco('Makefile');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.insertText('-x');
+  await save();
+  const makefile = 'build:\n\tgo build# 改\n\tgo vet\n\t\t-v\n\t\t\t-x';
+  await expect.poll(() => stored('Makefile')).toBe(makefile);
+  await focusMonaco('late.ts');
+  await page.keyboard.press('Tab');
+  await page.keyboard.insertText('end();');
+  await save();
+  await expect.poll(() => stored('late.ts')).toBe(`${later['late.ts']}  end();`);
+  await focusMonaco('config.jsonc');
+  await page.keyboard.insertText(' ');
+  await save();
+  await page.waitForTimeout(1500); // JSON 的检查在 Worker 里延后运行，等它跑完再看有没有误报。
+  await expect(host('config.jsonc').locator('.squiggly-error')).toHaveCount(0);
+  // 数据文件也参与搜索：两万处命中只显示一部分，不然搜索框留着关键词时每次输入都会卡住。
+  await page.keyboard.press('ControlOrMeta+Shift+F');
+  await root.getByRole('textbox', { name: '搜索', exact: true }).fill('needle');
+  await expect(root.locator('.wb-search-status')).toHaveText('共 20000 处，只显示前 1000 处');
+  await expect(root.locator('.wb-search-match')).toHaveCount(1000);
+  await page.reload();
+  await expect(root.locator('[data-slot="save-status"]')).toContainText('已保存', { timeout: 30000 });
+  const reopened = {
+    'main.py': `${texts['main.py'][0]}# 改\n# 再改`,
+    'server.go': `${texts['server.go'][0]}# 改\n# 再改`,
+    'deploy.sh': `${texts['deploy.sh'][0]}# 改\n# 再改`,
+    'bin/run': `${texts['bin/run'][0]}# 改`,
+    'empty.rs': '# 改',
+    Makefile: makefile,
+    'setup.ini': '\uFEFF[app]\r\nname=12345\r\n# 改\r\n# 再改'
+  };
+  for (const [path, content] of Object.entries(reopened)) await expect.poll(() => stored(path)).toBe(content);
+  for (const [path, bytes] of Object.entries(binary)) expect(await stored(path)).toEqual(bytes);
+  expect(errors).toEqual([]);
+}

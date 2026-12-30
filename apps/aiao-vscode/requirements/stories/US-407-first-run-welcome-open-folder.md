@@ -5,7 +5,7 @@ status: Done
 priority: Medium
 epic: epic-003-ui-developer-tools
 created: 2026-11-03
-updated: 2026-12-20
+updated: 2026-12-30
 tags: [aiao-vscode, welcome, explorer, file-system-access, first-run]
 ---
 
@@ -91,7 +91,7 @@ AC#4～6 已在 macOS 上用 Chrome 原生目录选择器复核，见[取消、�
 ## 技术笔记
 
 - 目录读取复用 [`file-encoding.ts`](../../src/workbench/git/file-encoding.ts) 的 `decodeFileBytes`：
-  文本路径启发式 + NUL 字节判定，与编辑器可编辑范围保持一致；二进制（图片等）按字节保留。
+  严格的 UTF-8 且不含 NUL 就是文本，与编辑器可编辑范围一致（[VSCODE-US-001](workbench/VSCODE-US-001-edit-any-text-file.md)）；其余按字节保留。
 - 上限对齐导入归档：最多 2000 个文件、24 MiB 总量；`showDirectoryPicker({ mode: 'read' })`，取消（`AbortError`）静默。
 - 模板推断：合法 `workbench.project.json`（template 在受控集合内且 entry 存在）直接沿用；否则 vanilla +
   入口候选 `src/main.ts` / `src/main.js` / `src/main.tsx` / `src/main.jsx` / `main.ts` / `main.js` / `src/index.ts` / `src/index.js` /

@@ -19,15 +19,11 @@ interface SerializedSnapshot extends Omit<GitSnapshot, 'files'> {
   readonly files: readonly { readonly path: string; readonly bytes: readonly number[] }[];
 }
 
-function decodeFile(path: string, bytes: readonly number[]): string | Uint8Array<ArrayBuffer> {
-  return decodeFileBytes(path, new Uint8Array(bytes));
-}
-
 function snapshot(value: SerializedSnapshot): WorkbenchSnapshot {
   return {
     projectId: value.projectId,
     revision: String(value.revision),
-    files: Object.fromEntries(value.files.map(file => [file.path, decodeFile(file.path, file.bytes)]))
+    files: Object.fromEntries(value.files.map(file => [file.path, decodeFileBytes(new Uint8Array(file.bytes))]))
   };
 }
 

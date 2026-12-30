@@ -81,7 +81,7 @@ export async function readFolderProject(handle: FileSystemDirectoryHandle): Prom
     const content = await file.getFile();
     totalBytes += content.size;
     if (totalBytes > MAX_TOTAL_BYTES) throw new Error('文件夹内容超过 24 MiB 上限');
-    files[path] = decodeFileBytes(path, new Uint8Array(await content.arrayBuffer()));
+    files[path] = decodeFileBytes(new Uint8Array(await content.arrayBuffer()));
   }
   return completeFolder(files);
 }
@@ -114,6 +114,6 @@ export async function readPickedFolderProject(
   if (new Set(paths).size !== paths.length) throw new Error('文件夹包含重复路径');
   assertNoPathCollisions(paths);
   const files = Object.create(null) as Record<string, string | Uint8Array>;
-  for (const { path, file } of entries) files[path] = decodeFileBytes(path, new Uint8Array(await file.arrayBuffer()));
+  for (const { path, file } of entries) files[path] = decodeFileBytes(new Uint8Array(await file.arrayBuffer()));
   return { name, ...completeFolder(files) };
 }
