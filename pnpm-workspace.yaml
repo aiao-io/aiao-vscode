@@ -19,10 +19,18 @@ gitShallowHosts:
   - bitbucket.org
 overrides:
   '@babel/core@7': ^7.29.7
-  brace-expansion@5: ^5.0.12
+  brace-expansion@5: ^5.1.6
   dompurify@3: ^3.4.16
   fast-uri@3: ^3.1.8
   follow-redirects: ^1.16.2
+  # @aiao/rx-client-generator 0.0.33 写的是 ^14.0.9，14 没有修复版；它改用 glob 15 后删
+  glob@14: ^15.0.14
+  # miniflare 5.20261217.1（wrangler 4.177.0 带入）写死 8.23.1；它升到 8.23.4 以上后删
+  'miniflare>ws': ^8.23.4
+  # nx、@nx/devkit、@nx/playwright 24.2.1 写死 11.0.8；它们升到 11.0.25 以上后删
+  minimatch@11.0.8: ^11.0.25
+  # nx 24.2.1 写死 1.1.0；它升到 1.1.11 以上后删
+  'nx>@isaacs/nonrecursive-glob-match': ^1.1.11
   qs: ^6.16.0
   sass-embedded: 1.104.1
   sharp: ^0.35.6
