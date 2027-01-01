@@ -41,7 +41,7 @@ export const PINNED_RXDB_COMMITS = [
 ];
 
 /**
- * 登记过的 aiao-io/aiao 固定提交：0.0.33 发布提交（tag v0.0.33，与 package.json 里的 `@aiao/*` 版本一致）。
+ * 登记过的 aiao-io/aiao 固定提交：0.0.33 发布提交（tag v0.0.33）。
  * 两个仓库的提交互不通用：拿 rxdb 的 SHA 钉 aiao 的链接同样报「不在登记名单里」。
  */
 export const PINNED_AIAO_COMMITS = ['fcdf6ee033cdcac0062c91829dc30669dbb0e14c'];
